@@ -1695,7 +1695,7 @@ self.FPLUS_SURUM="1.9.0-ayarlar";self.FPLUS_WASM="AGFzbQEAAAAByARKYAJ/fwF/YAF/AX
         <div class="satir toplam"><span>Genel kasa toplamı</span><b>${tl(g.toplam)}</b></div>
         <p class="kucuk" style="margin:6px 0 0">Şubeler arası transferler kurum gelir/giderine dahil edilmez.</p></section></div>`;
     if (durum.kilitli) return;
-    cerceve('Ana Sayfa - Formül', govde, bilgi);
+    cerceve('Ana Sayfa', govde, bilgi);
     dugmeleriYerlestir();
     gunGezginBagla();
     document.getElementById('posCozum').onclick = posEkrani;
@@ -1918,7 +1918,7 @@ self.FPLUS_SURUM="1.9.0-ayarlar";self.FPLUS_WASM="AGFzbQEAAAAByARKYAJ/fwF/YAF/AX
     }
     const ad = x => esc(x.pos_name) + (x.account_label ? ' - ' + esc(x.account_label) : '');
     const perde = document.createElement('div'); perde.className = 'perde';
-    perde.innerHTML = `<div class="sayfa genis" role="dialog" aria-modal="true" aria-labelledby="pBaslik"><h2 id="pBaslik">POS manuel çözüm</h2>
+    perde.innerHTML = `<div class="sayfa genis" role="dialog" aria-modal="true" aria-labelledby="pBaslik"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:4px"><h2 id="pBaslik" style="margin:0">POS manuel çözüm</h2><button type="button" class="ikinci" id="pKapat" style="width:auto;padding:8px 16px;margin:0">Kapat</button></div>
       <p class="kucuk" style="margin-top:-6px">POS hesabındaki bekleyen tutarı topluca ya da kısmen, veya tek bir tahsilatı banka hesabına aktarın. Komisyon TL olarak girilir.</p>
       ${teslim ? '<div class="serit tehlike">Bayrak diğer cihazda; çözüm yapılamaz, yalnız görüntülenir.</div>' : ''}
       <p class="etiket" style="margin-top:12px">POS hesapları</p>
@@ -1928,7 +1928,7 @@ self.FPLUS_SURUM="1.9.0-ayarlar";self.FPLUS_WASM="AGFzbQEAAAAByARKYAJ/fwF/YAF/AX
         <button class="ikinci kucukdugme" type="button" data-tah="${i}" ${teslim ? 'disabled' : ''}>Tahsilatı çöz</button></div>`).join('')}` : ''}
       ${gecmis.length ? `<p class="etiket" style="margin-top:14px">Manuel çözülenler</p>${gecmis.map((x, i) => `<div class="satir"><span>${esc(x.release_date)} → ${esc(x.target_name)}<br><span class="kucuk">Brüt ${tl(C.kurus(x.gross_amount))} · komisyon ${tl(C.kurus(x.commission_amount))} · net ${tl(C.kurus(x.amount))}</span></span>
         <button class="ikinci kucukdugme silbtn" type="button" data-geri="${i}" ${teslim ? 'disabled' : ''}>Geri al</button></div>`).join('')}` : ''}
-      <div class="dugmeler" style="grid-template-columns:1fr"><button type="button" class="ikinci" id="pKapat">Kapat</button></div></div>`;
+      </div>`;
     document.body.appendChild(perde);
     const liste = [...gruplar.values()];
     perde.querySelector('#pKapat').onclick = perdeyiKapat;
@@ -2001,8 +2001,20 @@ self.FPLUS_SURUM="1.9.0-ayarlar";self.FPLUS_WASM="AGFzbQEAAAAByARKYAJ/fwF/YAF/AX
 
   // ---------- Raporlar (salt okunur; masaüstü Raporlar sayfası) ----------
   const RAPOR_SEKME = [['banka', 'Banka'], ['pos', 'POS'], ['kasa', 'Kasa'], ['kart', 'Kredi kartı']];
+  function raporIlkTarih(db) {
+    try {
+      const r = db.exec("SELECT MIN(tx_date) FROM transactions WHERE tx_date IS NOT NULL AND tx_date != ''");
+      if (r && r[0] && r[0].values && r[0].values[0] && r[0].values[0][0]) return String(r[0].values[0][0]).slice(0, 10);
+    } catch (e) {}
+    const n = new Date();
+    return I.yerelTarih(new Date(n.getFullYear(), n.getMonth(), 1));
+  }
   function raporAraligi() {
-    if (!durum.rapor) { const n = new Date(); durum.rapor = { bas: I.yerelTarih(new Date(n.getFullYear(), n.getMonth(), 1)), son: I.yerelTarih(n), sekme: 'banka' }; }
+    if (!durum.rapor) {
+      const n = new Date();
+      const ilk = durum.db ? raporIlkTarih(durum.db) : I.yerelTarih(new Date(n.getFullYear(), n.getMonth(), 1));
+      durum.rapor = { bas: ilk, son: I.yerelTarih(n), sekme: 'banka' };
+    }
     return durum.rapor;
   }
   const kutu = (ad, deger, ek) => `<div class="rkutu"><span class="kucuk">${esc(ad)}</span><b>${deger}</b>${ek ? `<span class="kucuk">${ek}</span>` : ''}</div>`;
