@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#252525" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <title>F(+) Muhasebe</title>
+  <style>
+    /* Marka rehberi: #252525 antrasit, #FFFFFF beyaz, #FFC400 sari */
+    :root {
+      --bg: #f5f5f5;
+      --panel: #ffffff;
+      --ink: #252525;
+      --muted: #666666;
+      --accent: #ffc400;
+      --border: #dddddd;
+      --danger: #b91c1c;
+      --ok: #15803d;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: "Open Sans", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+    }
+
+    header.app-header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--ink);
+      color: var(--panel);
+      padding: 12px 18px;
+      border-bottom: 3px solid var(--accent);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: "Montserrat", "Open Sans", sans-serif;
+      font-weight: 700;
+      font-size: 1.05rem;
+    }
+
+    .logo-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      border-radius: 6px;
+      background: var(--accent);
+      color: var(--ink);
+      font-weight: 800;
+    }
+
+    .header-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    nav.tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 12px 18px 0;
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+
+    button, select, input {
+      font: inherit;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+    }
+
+    button {
+      cursor: pointer;
+      background: var(--panel);
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    button.ana {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--ink);
+    }
+
+    button.ana:hover:not(:disabled) {
+      filter: brightness(0.95);
+    }
+
+    button.koyu {
+      background: var(--ink);
+      color: var(--panel);
+      border-color: var(--ink);
+    }
+
+    button.aktif-tab {
+      background: var(--ink);
+      color: var(--accent);
+      border-color: var(--ink);
+    }
+
+    main {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 14px 18px 40px;
+    }
+
+    .sayfa { display: none; }
+    .sayfa.aktif { display: block; }
+
+    .kart {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+
+    .satir {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 0;
+      border-bottom: 1px solid #eeeeee;
+    }
+
+    .satir:last-child { border-bottom: none; }
+
+    .tutar {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .toplam-cizgi {
+      font-weight: 700;
+      border-bottom: 3px double var(--ink);
+      padding-bottom: 4px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+      font-size: 0.92rem;
+    }
+
+    th, td {
+      border-bottom: 1px solid var(--border);
+      padding: 8px 10px;
+      text-align: left;
+    }
+
+    th { background: #fafafa; }
+
+    .rozet {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      background: #efefef;
+    }
+
+    .rozet.pos { background: #fef3c7; color: #92400e; }
+    .rozet.normal { background: #e0f2fe; color: #075985; }
+
+    /* POS Manuel Cozum Modal / Ekran */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      z-index: 60;
+      display: none;
+      align-items: flex-start;
+      justify-content: center;
+      overflow-y: auto;
+      padding: 16px;
+    }
+
+    .modal-backdrop.acik { display: flex; }
+
+    .modal-kutu {
+      width: 100%;
+      max-width: 760px;
+      background: var(--panel);
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+
+    /* Madde 1: Kapat butonu sayfanin en ustunde (sticky) */
+    .pos-cozum-ust-bar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--ink);
+      color: var(--panel);
+      padding: 12px 16px;
+      border-bottom: 2px solid var(--accent);
+    }
+
+    .pos-cozum-icerik {
+      padding: 16px;
+    }
+
+    /* Yazdirma / Kasa Foyu */
+    @media print {
+      header.app-header, nav.tabs, .no-print, .modal-backdrop {
+        display: none !important;
+      }
+      body { background: #ffffff; }
+      .kart { border: none; padding: 0; }
+    }
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <span class="logo-badge">F+</span>
+      <span>F(+) Muhasebe</span>
+    </div>
+    <div class="header-controls">
+      <label for="aktifSubeSec" style="font-size:0.85rem;">Şube:</label>
+      <select id="aktifSubeSec"></select>
+      <button type="button" class="ana" onclick="acPosManuelCozum()">POS Manuel Çözüm</button>
+      <button type="button" class="koyu" onclick="yazdirKasaFoyu()">Kasa Föyü PDF / Yazdır</button>
+    </div>
+  </header>
+
+  <nav class="tabs" aria-label="Ana sekmeler">
+    <button type="button" class="aktif-tab" data-tab="kasa" onclick="gecSekme('kasa')">Günlük Kasa Föyü</button>
+    <button type="button" data-tab="raporlar" onclick="gecSekme('raporlar')">Raporlar</button>
+    <button type="button" data-tab="ayarlar" onclick="gecSekme('ayarlar')">Ayarlar</button>
+  </nav>
+
+  <main>
+    <!-- GUNLUK KASA FOYU -->
+    <section id="sayfa-kasa" class="sayfa aktif">
+      <div class="kart">
+        <div class="satir">
+          <div>
+            <h2 style="margin:0;">Günlük Kasa Föyü</h2>
+            <small id="kasaFoyuMeta" style="color:var(--muted);"></small>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;" class="no-print">
+            <input type="date" id="kasaTarihSec" />
+            <button type="button" class="ana" onclick="yazdirKasaFoyu()">PDF / Yazdır</button>
+          </div>
+        </div>
+        <div id="kasaSatirlari"></div>
+        <div class="satir toplam-cizgi">
+          <span>Genel Bakiye</span>
+          <span class="tutar" id="kasaGenelToplam">0,00 TL</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- MADDE 4: RAPORLAR (Varsayilan baslangic = ilk islem tarihi, bitis = bugun) -->
+    <section id="sayfa-raporlar" class="sayfa">
+      <div class="kart">
+        <h2 style="margin-top:0;">Raporlar</h2>
+        <div class="grid-2 no-print">
+          <div>
+            <label for="raporBaslangic">Başlangıç Tarihi (İlk İşlem)</label><br />
+            <input type="date" id="raporBaslangic" style="width:100%;" />
+          </div>
+          <div>
+            <label for="raporBitis">Bitiş Tarihi (Bugün)</label><br />
+            <input type="date" id="raporBitis" style="width:100%;" />
+          </div>
+        </div>
+        <div style="margin-top:10px;display:flex;gap:8px;" class="no-print">
+          <button type="button" class="ana" onclick="renderRaporlar()">Filtrele</button>
+          <button type="button" onclick="resetRaporTarihleri()">Varsayılana Dön</button>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Tarih</th>
+              <th>Şube</th>
+              <th>Açıklama</th>
+              <th>Tip</th>
+              <th class="tutar">Tutar</th>
+            </tr>
+          </thead>
+          <tbody id="raporTabloGovde"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- MADDE 2: AYARLAR (Banka / POS Tanimlari) -->
+    <section id="sayfa-ayarlar" class="sayfa">
+      <div class="kart">
+        <h2 style="margin-top:0;">Ayarlar — Banka / POS Tanımları</h2>
+        <form id="bankaPosForm" class="grid-2">
+          <input type="hidden" id="bpId" />
+          <div>
+            <label for="bpAd">Tanım Adı</label><br />
+            <input type="text" id="bpAd" placeholder="Örn: Garanti Sanal POS" required style="width:100%;" />
+          </div>
+          <div>
+            <label for="bpTip">Hesap Tipi</label><br />
+            <select id="bpTip" style="width:100%;">
+              <option value="NORMAL">NORMAL</option>
+              <option value="POS">POS</option>
+            </select>
+          </div>
+          <div>
+            <label for="bpSube">Şube</label><br />
+            <select id="bpSube" style="width:100%;"></select>
+          </div>
+          <div>
+            <label for="bpAktarimHesap">Varsayılan Aktarım Hesabı</label><br />
+            <input type="text" id="bpAktarimHesap" placeholder="Örn: Merkez Banka TR..." required style="width:100%;" />
+          </div>
+          <div style="grid-column:1 / -1;display:flex;gap:8px;">
+            <button type="submit" class="ana" id="bpKaydetBtn">Tanımı Kaydet</button>
+            <button type="button" onclick="temizleBankaPosForm()">Temizle</button>
+          </div>
+        </form>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Tanım Adı</th>
+              <th>Tip</th>
+              <th>Şube</th>
+              <th>Varsayılan Aktarım Hesabı</th>
+              <th class="no-print">İşlem</th>
+            </tr>
+          </thead>
+          <tbody id="bankaPosTabloGovde"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- MADDE 1: POS MANUEL COZUM EKRANI -->
+  <div id="posModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="posModalBaslik">
+    <div class="modal-kutu">
+      <div class="pos-cozum-ust-bar">
+        <strong id="posModalBaslik">POS Manuel Çözüm</strong>
+        <button type="button" class="ana" onclick="kapatPosManuelCozum()">Kapat</button>
+      </div>
+      <div class="pos-cozum-icerik">
+        <p style="margin-top:0;color:var(--muted);">
+          Bekleyen POS kayıtlarını seçili şubenin varsayılan aktarım hesabına eşleştirin.
+        </p>
+        <div id="posBekleyenListe"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "fplus_muhasebe_state_v1";
+
+    const varsayilanState = {
+      subeler: [
+        { id: "edremit", ad: "Edremit Şube" },
+        { id: "akcay", ad: "Akçay Şube" }
+      ],
+      aktifSubeId: "edremit",
+      bankaPosTanimlari: [
+        { id: "bp-1", ad: "Garanti POS", tip: "POS", subeId: "edremit", varsayilanAktarimHesabi: "Garanti Ticari Hesap" },
+        { id: "bp-2", ad: "Vadesiz Ana Hesap", tip: "NORMAL", subeId: "edremit", varsayilanAktarimHesabi: "Kasa Merkez" }
+      ],
+      islemler: [
+        { id: "t-1", tarih: "2026-11-12", subeId: "edremit", aciklama: "Açılış Bakiyesi", tip: "NORMAL", tutar: 15000 },
+        { id: "t-2", tarih: "2026-12-18", subeId: "edremit", aciklama: "POS Gün Sonu", tip: "POS", tutar: 8450 },
+        { id: "t-3", tarih: "2026-12-31", subeId: "akcay", aciklama: "Günlük Tahsilat", tip: "POS", tutar: 4200 }
+      ]
+    };
+
+    function yukleState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredClone(varsayilanState);
+        const parsed = JSON.parse(raw);
+        return {
+          ...structuredClone(varsayilanState),
+          ...parsed,
+          subeler: parsed.subeler?.length ? parsed.subeler : varsayilanState.subeler,
+          bankaPosTanimlari: parsed.bankaPosTanimlari || [],
+          islemler: parsed.islemler || []
+        };
+      } catch {
+        return structuredClone(varsayilanState);
+      }
+    }
+
+    let state = yukleState();
+
+    function kaydetState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function formatTL(val) {
+      return Number(val || 0).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " TL";
+    }
+
+    function toISO(date) {
+      const d = date instanceof Date ? date : new Date(date);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+
+    // Madde 3: sube adi_gg.aa.yyyy_kasa_foyu
+    function formatGGAAYYYY(isoDate) {
+      const [y, m, d] = (isoDate || toISO(new Date())).split("-");
+      return `${d}.${m}.${y}`;
+    }
+
+    function guvenliDosyaAdi(str) {
+      return String(str || "sube")
+        .trim()
+        .replace(/[\/:*?"<>|]/g, "")
+        .replace(/\s+/g, " ");
+    }
+
+    function kasaFoyuDosyaAdi(subeAdi, isoDate) {
+      return `${guvenliDosyaAdi(subeAdi)}_${formatGGAAYYYY(isoDate)}_kasa_föyü`;
+    }
+
+    function yazdirKasaFoyu() {
+      const sube = state.subeler.find(s => s.id === state.aktifSubeId) || state.subeler[0];
+      const tarih = document.getElementById("kasaTarihSec").value || toISO(new Date());
+      const oncekiBaslik = document.title;
+      document.title = kasaFoyuDosyaAdi(sube?.ad, tarih);
+      window.print();
+      setTimeout(() => { document.title = oncekiBaslik; }, 600);
+    }
+
+    // Madde 1: POS Manuel Cozum
+    function acPosManuelCozum() {
+      renderPosBekleyenler();
+      document.getElementById("posModal").classList.add("acik");
+    }
+
+    function kapatPosManuelCozum() {
+      document.getElementById("posModal").classList.remove("acik");
+    }
+
+    function renderPosBekleyenler() {
+      const subeId = state.aktifSubeId;
+      const varsayilanPos = state.bankaPosTanimlari.find(b => b.subeId === subeId && b.tip === "POS");
+      const posIslemler = state.islemler.filter(i => i.subeId === subeId && i.tip === "POS");
+      const hedef = document.getElementById("posBekleyenListe");
+
+      if (!posIslemler.length) {
+        hedef.innerHTML = "<p>Bu şube için bekleyen POS kaydı bulunmuyor.</p>";
+        return;
+      }
+
+      hedef.innerHTML = posIslemler.map(item => `
+        <div class="satir">
+          <div>
+            <strong>${item.aciklama}</strong><br />
+            <small style="color:var(--muted);">${item.tarih} • Aktarım: ${varsayilanPos ? varsayilanPos.varsayilanAktarimHesabi : "Tanımlanmadı"}</small>
+          </div>
+          <span class="tutar">${formatTL(item.tutar)}</span>
+        </div>
+      `).join("");
+    }
+
+    // Sekme yonetimi
+    function gecSekme(tab) {
+      document.querySelectorAll("nav.tabs button").forEach(btn => {
+        btn.classList.toggle("aktif-tab", btn.dataset.tab === tab);
+      });
+      document.querySelectorAll("main .sayfa").forEach(sec => {
+        sec.classList.toggle("aktif", sec.id === `sayfa-${tab}`);
+      });
+      if (tab === "raporlar") renderRaporlar();
+      if (tab === "ayarlar") renderBankaPosTablo();
+      if (tab === "kasa") renderKasaFoyu();
+    }
+
+    // Sube secicileri
+    function renderSubeler() {
+      const aktifSel = document.getElementById("aktifSubeSec");
+      const bpSel = document.getElementById("bpSube");
+      const opts = state.subeler.map(s => `<option value="${s.id}">${s.ad}</option>`).join("");
+      aktifSel.innerHTML = opts;
+      bpSel.innerHTML = opts;
+      aktifSel.value = state.aktifSubeId;
+      bpSel.value = state.aktifSubeId;
+    }
+
+    // Kasa foyu
+    function renderKasaFoyu() {
+      const tarihInput = document.getElementById("kasaTarihSec");
+      if (!tarihInput.value) tarihInput.value = toISO(new Date());
+      const sube = state.subeler.find(s => s.id === state.aktifSubeId) || state.subeler[0];
+      const dosyaAdi = kasaFoyuDosyaAdi(sube?.ad, tarihInput.value);
+      document.getElementById("kasaFoyuMeta").textContent = `Dosya adı: ${dosyaAdi}.pdf`;
+
+      const kayitlar = state.islemler.filter(i => i.subeId === state.aktifSubeId);
+      const konteyner = document.getElementById("kasaSatirlari");
+      konteyner.innerHTML = kayitlar.map(k => `
+        <div class="satir">
+          <div>
+            <strong>${k.aciklama}</strong>
+            <span class="rozet ${k.tip === "POS" ? "pos" : "normal"}">${k.tip}</span>
+            <br /><small style="color:var(--muted);">${k.tarih}</small>
+          </div>
+          <span class="tutar">${formatTL(k.tutar)}</span>
+        </div>
+      `).join("") || "<p>Kayıt bulunamadı.</p>";
+
+      const toplam = kayitlar.reduce((acc, k) => acc + Number(k.tutar || 0), 0);
+      document.getElementById("kasaGenelToplam").textContent = formatTL(toplam);
+    }
+
+    // Madde 4: Raporlar varsayilan tarih araligi
+    function resetRaporTarihleri() {
+      const bugun = toISO(new Date());
+      const tarihler = state.islemler
+        .map(i => i.tarih)
+        .filter(Boolean)
+        .sort();
+      document.getElementById("raporBaslangic").value = tarihler.length ? tarihler[0] : bugun;
+      document.getElementById("raporBitis").value = bugun;
+      renderRaporlar();
+    }
+
+    function renderRaporlar() {
+      const bas = document.getElementById("raporBaslangic").value;
+      const bit = document.getElementById("raporBitis").value;
+      const subeMap = Object.fromEntries(state.subeler.map(s => [s.id, s.ad]));
+
+      const filtreli = state.islemler.filter(i => {
+        if (bas && i.tarih < bas) return false;
+        if (bit && i.tarih > bit) return false;
+        return true;
+      });
+
+      document.getElementById("raporTabloGovde").innerHTML = filtreli.map(i => `
+        <tr>
+          <td>${i.tarih}</td>
+          <td>${subeMap[i.subeId] || i.subeId}</td>
+          <td>${i.aciklama}</td>
+          <td><span class="rozet ${i.tip === "POS" ? "pos" : "normal"}">${i.tip}</span></td>
+          <td class="tutar">${formatTL(i.tutar)}</td>
+        </tr>
+      `).join("") || `<tr><td colspan="5">Seçili aralıkta kayıt yok.</td></tr>`;
+    }
+
+    // Madde 2: Banka / POS tanimlari CRUD
+    function renderBankaPosTablo() {
+      const subeMap = Object.fromEntries(state.subeler.map(s => [s.id, s.ad]));
+      const tbody = document.getElementById("bankaPosTabloGovde");
+      tbody.innerHTML = state.bankaPosTanimlari.map(b => `
+        <tr>
+          <td>${b.ad}</td>
+          <td><span class="rozet ${b.tip === "POS" ? "pos" : "normal"}">${b.tip}</span></td>
+          <td>${subeMap[b.subeId] || b.subeId}</td>
+          <td>${b.varsayilanAktarimHesabi}</td>
+          <td class="no-print">
+            <button type="button" onclick="duzenleBankaPos('${b.id}')">Düzenle</button>
+            <button type="button" onclick="silBankaPos('${b.id}')">Sil</button>
+          </td>
+        </tr>
+      `).join("") || `<tr><td colspan="5">Henüz tanımlı banka/POS hesabı yok.</td></tr>`;
+    }
+
+    function duzenleBankaPos(id) {
+      const kayit = state.bankaPosTanimlari.find(b => b.id === id);
+      if (!kayit) return;
+      document.getElementById("bpId").value = kayit.id;
+      document.getElementById("bpAd").value = kayit.ad;
+      document.getElementById("bpTip").value = kayit.tip;
+      document.getElementById("bpSube").value = kayit.subeId;
+      document.getElementById("bpAktarimHesap").value = kayit.varsayilanAktarimHesabi;
+      document.getElementById("bpKaydetBtn").textContent = "Güncelle";
+    }
+
+    function silBankaPos(id) {
+      state.bankaPosTanimlari = state.bankaPosTanimlari.filter(b => b.id !== id);
+      kaydetState();
+      renderBankaPosTablo();
+    }
+
+    function temizleBankaPosForm() {
+      document.getElementById("bankaPosForm").reset();
+      document.getElementById("bpId").value = "";
+      document.getElementById("bpSube").value = state.aktifSubeId;
+      document.getElementById("bpKaydetBtn").textContent = "Tanımı Kaydet";
+    }
+
+    document.getElementById("bankaPosForm").addEventListener("submit", e => {
+      e.preventDefault();
+      const id = document.getElementById("bpId").value || `bp-${Date.now()}`;
+      const yeni = {
+        id,
+        ad: document.getElementById("bpAd").value.trim(),
+        tip: document.getElementById("bpTip").value,
+        subeId: document.getElementById("bpSube").value,
+        varsayilanAktarimHesabi: document.getElementById("bpAktarimHesap").value.trim()
+      };
+      const idx = state.bankaPosTanimlari.findIndex(b => b.id === id);
+      if (idx >= 0) state.bankaPosTanimlari[idx] = yeni;
+      else state.bankaPosTanimlari.push(yeni);
+      kaydetState();
+      renderBankaPosTablo();
+      temizleBankaPosForm();
+    });
+
+    document.getElementById("aktifSubeSec").addEventListener("change", e => {
+      state.aktifSubeId = e.target.value;
+      kaydetState();
+      renderKasaFoyu();
+      renderPosBekleyenler();
+    });
+
+    document.getElementById("kasaTarihSec").addEventListener("change", renderKasaFoyu);
+
+    // Baslangic
+    renderSubeler();
+    renderKasaFoyu();
+    resetRaporTarihleri();
+    renderBankaPosTablo();
+  </script>
+</body>
+</html>
