@@ -1348,21 +1348,19 @@ self.FPLUS_SURUM="1.9.0-ayarlar";self.FPLUS_WASM="AGFzbQEAAAAByARKYAJ/fwF/YAF/AX
 
 </script>
 <script>
-/* F(+) Muhasebe HTML — ekranlar. Aşama 1: PIN ve kilit, Ana Sayfa (Aşama 0 taslağı), gelir/gider
- * ekleme-düzeltme-silme, bayrak (kayıt verinin bulunduğu cihazda girilir; teslim edilen cihaz kayda kapanır),
- * yedek aç/al, ayarlar, PIN sıfırlama, Safari uyarısı, yeni sürüm düğmesi.
- * Kayıt kuralları islem.js'te (masaüstüyle birebir); burada yalnız ekran. — Claude | 2026-12-29 */
+/* F(+) Muhasebe HTML — ekranlar (Kasa ekranı masaüstü düzeni ve şube banka/nakit net bakiye güncellemesi — V2). */
 (function () {
   'use strict';
   const C = self.Cekirdek, D = self.Depo, I = self.Islem, SURUM = self.FPLUS_SURUM;
   const kok = document.getElementById('kok');
-  const durum = { SQL: null, db: null, meta: null, kilitli: true, sonEtkinlik: Date.now(), kilitDk: 10, yeniSurum: null,
-    sekme: 'ana', sube: null, tarih: C.yerelTarih() };
+  const durum = {
+    SQL: null, db: null, meta: null, kilitli: true, sonEtkinlik: Date.now(), kilitDk: 10, yeniSurum: null,
+    sekme: 'ana', sube: null, tarih: C.yerelTarih()
+  };
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const tarihSaat = ms => ms ? new Date(ms).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
   const gunAdi = t => new Date(t + 'T12:00:00').toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long' });
-  // Formül işareti: sarı zemin üzerinde F ve köşede artı — F(+) adının kendisi. Kurumun asıl logosu gelirse yalnız bu SVG değişir.
   const LOGO_SVG = '<svg viewBox="0 0 64 64" role="img" aria-label="F(+) Muhasebe"><rect width="64" height="64" rx="14" fill="#FFC400"/>' +
     '<path d="M17 50V14h24v7.5H25.6v7H39v7.4H25.6V50z" fill="#252525"/><circle cx="48.5" cy="44.5" r="9" fill="#252525"/>' +
     '<path d="M48.5 39.5v10M43.5 44.5h10" stroke="#FFC400" stroke-width="3" stroke-linecap="round"/></svg>';
@@ -1377,829 +1375,212 @@ self.FPLUS_SURUM="1.9.0-ayarlar";self.FPLUS_WASM="AGFzbQEAAAAByARKYAJ/fwF/YAF/AX
   const KILIT_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
   const teslimEdildi = () => !!(durum.meta && durum.meta.bayrak === 'teslim');
 
-  // ---------- PIN ----------
-  function pinIste(baslik, aciklama, ilkHata, ekDugme) {
-    return new Promise(ok => {
-      let girilen = '';
-      kok.innerHTML = `<div class="pin"><div class="logo">${LOGO_SVG}<span class="marka">F(+) Eğitim Teknolojileri</span></div><h2>${esc(baslik)}</h2><p>${esc(aciklama)}</p>
-        <div class="noktalar" role="img" aria-label="PIN"></div><div class="hata" aria-live="polite">${esc(ilkHata || '')}</div>
-        <div class="tuslar">${['1','2','3','4','5','6','7','8','9','tamam','0','sil'].map(t =>
-          `<button type="button" data-t="${t}" aria-label="${t === 'sil' ? 'Sil' : t === 'tamam' ? 'Tamam' : t}">${t === 'sil' ? '⌫' : t === 'tamam' ? '✓' : t}</button>`).join('')}</div>
-        ${ekDugme ? `<button type="button" class="baglanti" id="ekDugme">${esc(ekDugme.yazi)}</button>` : ''}</div>`;
-      const noktalar = kok.querySelector('.noktalar');
-      const ciz = () => { noktalar.innerHTML = Array.from({ length: Math.max(4, girilen.length) }, (_, i) => `<span class="${i < girilen.length ? 'dolu' : ''}"></span>`).join(''); };
-      ciz();
-      kok.querySelector('.tuslar').onclick = e => {
-        const t = e.target.closest('button'); if (!t) return;
-        const v = t.dataset.t;
-        if (v === 'sil') girilen = girilen.slice(0, -1);
-        else if (v === 'tamam') { if (C.pinGecerli(girilen)) return ok(girilen); kok.querySelector('.hata').textContent = 'PIN 4–6 rakam olmalı.'; return; }
-        else if (girilen.length < 6) girilen += v;
-        ciz();
-      };
-      if (ekDugme) document.getElementById('ekDugme').onclick = ekDugme.f;
-    });
-  }
-  async function pinKur() {
-    let hata = '';
-    for (;;) {
-      const a = await pinIste('PIN belirleyin', 'Program her açılışta ve uzun süre kullanılmayınca bu PIN\'i isteyecek. 4–6 rakam.', hata);
-      const b = await pinIste('PIN\'i tekrar girin', 'Aynı PIN\'i bir kez daha girin.');
-      if (a !== b) { hata = 'İki PIN eşleşmedi; yeniden belirleyin.'; continue; }
-      const tuz = C.yeniTuz(t => crypto.getRandomValues(t));
-      await D.yaz({ pin: { tuz, ozet: await C.pinOzeti(a, tuz, crypto.subtle) } });
-      return;
-    }
-  }
-  async function pinUnuttum() {
-    if (!confirm('PIN sıfırlanırsa bu cihazdaki VERİ SİLİNİR. Yeni PIN belirledikten sonra en son aldığınız yedeği açarak devam edersiniz.\n\nSon yedekten sonra bu cihazda girilen kayıtlar kaybolur. Devam edilsin mi?')) return;
-    const y = prompt('Onaylamak için SİL yazın:');
-    if (!y || y.trim().toLocaleUpperCase('tr-TR') !== 'SİL') { alert('Onaylanmadı; hiçbir şey silinmedi.'); return; }
-    await D.cihaziSifirla(); location.reload();
-  }
-  async function kilidiAc() {
-    const kayit = await D.al('pin');
-    let hata = '';
-    for (;;) {
-      const p = await pinIste('F(+) Muhasebe kilitli', 'Devam etmek için PIN\'inizi girin.', hata, { yazi: 'PIN\'imi unuttum', f: pinUnuttum });
-      if (await C.pinOzeti(p, kayit.tuz, crypto.subtle) === kayit.ozet) return;
-      hata = 'PIN yanlış.';
-    }
-  }
+  // ---------- Kümülatif bakiye yardımcısı (başlangıçtan seçili tarihe kadar net bakiye) ----------
+  function kasaDurumuHesapla(db, tarih, subeId) {
+    let nakit = 0;
+    let gelir = 0;
+    let gider = 0;
+    let tanimsizBanka = 0;
 
-  // ---------- Kilit (H-21: en çok 10 dakika) ----------
-  function kilitle() { if (durum.kilitli) return; durum.kilitli = true; perdeyiKapat(); acilis(); }
-  const sureDoldu = () => !durum.kilitli && C.kilitGerekli(durum.sonEtkinlik, Date.now(), durum.kilitDk);
-  // Süre dolmuşsa ilk dokunma ya da tuş önce kilitler ve alttaki işleme ulaşmaz (Codex, PR #13).
-  function etkinlik(e) {
-    if (sureDoldu()) { e.preventDefault(); e.stopImmediatePropagation(); kilitle(); return; }
-    durum.sonEtkinlik = Date.now();
-  }
-  ['pointerdown', 'touchstart', 'keydown', 'click'].forEach(o => addEventListener(o, etkinlik, { capture: true, passive: false }));
-  setInterval(() => { if (sureDoldu()) kilitle(); }, 15000);
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') { if (sureDoldu()) kilitle(); else digerPencere(); surumDenetle(); }
-  });
+    const bankalar = I.bankalar(db, subeId);
+    const normalMap = new Map();
+    const posMap = new Map();
+    const posHedefMap = new Map();
 
-  // ---------- Veritabanı ----------
-  async function sqlHazir() {
-    if (durum.SQL) return durum.SQL;
-    const s = atob(self.FPLUS_WASM), u = new Uint8Array(s.length);
-    for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
-    durum.SQL = await initSqlJs({ wasmBinary: u });
-    return durum.SQL;
-  }
-  async function veriyiYukle() {
-    const SQL = await sqlHazir();
-    const v = await D.veriOku(); // tek okuma işlemi (Codex, PR #14)
-    durum.meta = v.meta;
-    if (durum.db) durum.db.close();
-    durum.db = v.db ? new SQL.Database(v.db) : null;
-    subeyiDuzenle();
-  }
-  function subeyiDuzenle() {
-    if (!durum.db) return;
-    const s = I.subeler(durum.db);
-    if (!s.some(b => b.id === durum.sube)) durum.sube = s.length ? s[0].id : null;
-  }
-  const surumNo = () => (durum.meta && durum.meta.surumNo) || 0;
-  const ESKI_MESAJ = 'Program başka bir pencerede de açık ve veri orada değişti. Güncel veri yüklendi; işlemi yeniden yapın.';
-  let kanal = null; try { kanal = new BroadcastChannel('fplus_muhasebe'); kanal.onmessage = () => digerPencere(); } catch (e) {}
-  // Bellekteki veritabanını değiştiren bütün kalıcı yazmalar tek sırada yürür; biri bitmeden öteki başlamaz.
-  // Otomatik kapanış, form kaydı, bayrak ve yedek açma birbirinin geri almasını ezemez (Codex, PR #16).
-  let yazmaSirasi = Promise.resolve();
-  function sirayla(is) { const p = yazmaSirasi.then(is, is); yazmaSirasi = p.catch(() => {}); return p; }
-  function digerPencere() { // başka bir pencere kaydetti: güncel veriyi yükle (Codex, PR #14)
-    return sirayla(async () => {
-      const m = await D.al('db_meta');
-      if (durum.kilitli || !m || (m.surumNo || 0) === surumNo()) return;
-      perdeyiKapat(); await veriyiYukle(); ekran('Veri başka bir pencerede değişti; güncel hâli yüklendi.');
-    });
-  }
-  // Kayıt işlemi bellekte yapılır, sonra koşullu olarak cihaza yazılır. Yazma başarısızsa ya da veri başka
-  // pencerede değiştiyse bellekteki işlem geri alınır; ekran ile kalıcı veri ayrışmaz (Codex, PR #14).
-  // İşlem, kuyruğa alındığı andaki veri sürümüne bağlanır. Sırası geldiğinde veri yenilenmişse ya da bayrak
-  // teslim edilmişse hiçbir şey yazılmaz; kullanıcı güncel veriyle yeniden dener (Codex, PR #16).
-  function yazVeKaydet(islemi) { const no = surumNo(); return sirayla(() => yazVeKaydetSirada(islemi, no)); }
-  async function yazVeKaydetSirada(islemi, beklenenNo) {
-    if (!durum.db) return { ok: false, mesaj: 'Veri yüklü değil.' };
-    if (teslimEdildi()) return { ok: false, eski: true, mesaj: 'Bayrak diğer cihaza teslim edildi; kayıt yapılmadı.' };
-    if (surumNo() !== beklenenNo) return { ok: false, eski: true, mesaj: 'Veri bu arada yenilendi; kayıt yapılmadı. Güncel veriyle işlemi yeniden yapın.' };
-    const oncekiBayt = durum.db.export(), oncekiMeta = durum.meta;
-    const r = islemi();
-    if (!r.ok || r.degismedi) return r;
-    const meta = Object.assign({}, durum.meta, { degisiklik: ((durum.meta && durum.meta.degisiklik) || 0) + 1, sonDegisiklik: Date.now() });
-    try {
-      durum.meta = await D.kosulluKaydet(durum.db.export(), meta, surumNo());
-      if (kanal) kanal.postMessage('degisti');
-      return r;
-    } catch (e) {
-      durum.db.close(); durum.db = new durum.SQL.Database(oncekiBayt); durum.meta = oncekiMeta;
-      if (e.kod === 'ESKI') { await veriyiYukle(); return { ok: false, eski: true, mesaj: ESKI_MESAJ }; }
-      return { ok: false, mesaj: 'Kayıt cihaza yazılamadı; işlem geri alındı. Telefonda yer açıp yeniden deneyin. (' + e.message + ')' };
-    }
-  }
-  function metaKaydet(yeniMeta, beklenenNo, eskiMesaj = ESKI_MESAJ) { // bayrak ve yedek sayacı: koşullu, yalnız meta
-    return sirayla(() => metaKaydetSirada(yeniMeta, beklenenNo === undefined ? surumNo() : beklenenNo, eskiMesaj));
-  }
-  async function metaKaydetSirada(yeniMeta, beklenenNo, eskiMesaj) {
-    try { durum.meta = await D.kosulluKaydet(null, yeniMeta, beklenenNo); if (kanal) kanal.postMessage('degisti'); return true; }
-    catch (e) { if (e.kod === 'ESKI') { await veriyiYukle(); ekran(eskiMesaj); return false; } throw e; }
-  }
-
-  // ---------- Yedek (bayrak) ----------
-  async function yedekAc(dosya) {
-    try {
-      const SQL = await sqlHazir();
-      const dbBayt = C.zipOku(new Uint8Array(await dosya.arrayBuffer()), self.fflate);
-      const yeni = new SQL.Database(dbBayt);
-      const sema = C.semaDenetle(yeni);
-      if (!sema.ok) { yeni.close(); alert('Bu yedek açılamadı: veri yapısı uyumsuz.\nEksik: ' + sema.eksik.join(', ')); return; }
-      const o = C.ozet(yeni);
-      let mesaj = `"${dosya.name}" açılacak.\n\n${o.subeler.length} şube, ${o.sayilar.hareket} hareket. Son hareket: ${o.sonTarih || '—'}.`;
-      if (durum.db) {
-        const bekleyen = (durum.meta && durum.meta.degisiklik) || 0;
-        mesaj += '\n\nBu cihazdaki mevcut veri bu yedekle DEĞİŞTİRİLECEK; mevcut veri "bir önceki hâl" olarak saklanır.';
-        if (bekleyen && !teslimEdildi()) mesaj += `\n\nDİKKAT: Bu cihazda son yedekten sonra girilmiş ${bekleyen} kayıt işlemi var. Açılacak yedekte bunlar yoksa kaybolurlar.`;
+    for (const b of bankalar) {
+      const bid = Number(b.id);
+      const ad = b.name + (b.account_label ? ' - ' + b.account_label : '');
+      const tip = String(b.account_type || 'NORMAL').trim().toUpperCase();
+      if (tip === 'POS') {
+        posMap.set(bid, { id: bid, ad, tutar: 0 });
+        if (b.settlement_bank_id != null && b.settlement_bank_id !== '') {
+          posHedefMap.set(bid, Number(b.settlement_bank_id));
+        }
+      } else {
+        normalMap.set(bid, { id: bid, ad, tutar: 0 });
       }
-      if (!confirm(mesaj + '\n\nDevam edilsin mi?')) { yeni.close(); return; }
-      await sirayla(async () => {
-        const yeniMeta = await D.veritabaniYaz(dbBayt, { acilis: Date.now(), kaynak: 'yedek', dosya: dosya.name, masaustuSurumu: sema.masaustuSurumu, degisiklik: 0, bayrak: 'burada' });
-        if (durum.db) durum.db.close();
-        durum.db = yeni; durum.meta = yeniMeta; subeyiDuzenle(); if (kanal) kanal.postMessage('degisti');
-      });
-      await D.kaliciIzinIste();
-      const n = await otomatikKapanis();
-      durum.sekme = 'ana'; ekran('Yedek açıldı. Bayrak bu cihazda; kayıtlar burada girilir.' + (n ? ' ' + otomatikMesaj(n) : ''));
-    } catch (e) { alert('Yedek açılamadı: ' + e.message); }
-  }
-  async function yedekAl(teslim) {
-    if (!durum.db) return;
-    if (teslim && !confirm('Yedek alındıktan sonra bu cihaz KAYIT GİRİŞİNE KAPANACAK ("bayrak diğer cihazda").\n\nYedeği diğer cihazda açın ve kayıtlara orada devam edin. Devam edilsin mi?')) return;
-    // ZIP'in içerdiği sürüm sabitlenir; paylaşım beklerken veri değişirse yedek sayılmaz (Codex, PR #14).
-    const zipNo = surumNo(), zipMeta = durum.meta;
-    const zip = C.zipYaz(durum.db.export(), self.fflate);
-    const dosya = new File([zip], C.yedekAdi(), { type: 'application/zip' });
-    let paylasildi = false;
-    try {
-      if (navigator.canShare && navigator.canShare({ files: [dosya] })) { await navigator.share({ files: [dosya], title: dosya.name }); paylasildi = true; }
-    } catch (e) { if (e.name === 'AbortError') return; }
-    if (!paylasildi) {
-      // İndirmenin başlaması dosyanın kaydedildiği anlamına gelmez; onaylanmadan son yedek sayılmaz (Codex, PR #13).
-      const a = document.createElement('a'); a.href = URL.createObjectURL(dosya); a.download = dosya.name;
-      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-      await new Promise(r => setTimeout(r, 300));
-      if (!confirm('"' + dosya.name + '" kaydedildi mi?\n\nDosyayı İndirilenler klasöründe görüyorsanız Tamam\'a basın. İndirme iptal edildiyse ya da emin değilseniz Vazgeç\'e basın; hatırlatma sürer.'))
-        return ekran('Yedek kaydedilmiş sayılmadı. Dosyayı kaydettikten sonra yeniden "Yedek al"a basabilirsiniz.');
     }
-    if (!await metaKaydet(Object.assign({}, zipMeta, { degisiklik: 0 }, teslim ? { bayrak: 'teslim', teslimZamani: Date.now() } : {}), zipNo,
-      'Yedek hazırlanırken başka bir pencerede yeni kayıt girildi; bu yedek onu içermiyor ve sayılmadı.' + (teslim ? ' Bayrak teslim edilmedi.' : '') + ' Lütfen yeniden yedek alın.')) return;
-    await D.yaz({ son_yedek: { zaman: Date.now(), dosya: dosya.name } });
-    ekran(teslim ? 'Bayrak teslim edildi. Bu cihaz kayıt girişine kapandı.' : 'Yedek hazırlandı: ' + dosya.name);
-  }
-  async function bayragiGeriAl() {
-    if (!confirm('Bayrağı bu cihaza geri almak, diğer cihazda girilen kayıtları GÖRMEZDEN gelir. Yalnız yedek diğer cihazda hiç açılmadıysa kullanın.\n\nEn doğrusu, diğer cihazdan yeni yedek alıp burada açmaktır. Yine de bayrak geri alınsın mı?')) return;
-    if (await metaKaydet(Object.assign({}, durum.meta, { bayrak: 'burada', teslimZamani: null }))) ekran('Bayrak bu cihaza geri alındı.');
-  }
-  function dosyaSec(cb) {
-    const i = document.createElement('input'); i.type = 'file'; i.accept = '.zip,application/zip';
-    i.onchange = () => { if (i.files[0]) cb(i.files[0]); }; i.click();
-  }
 
-  // ---------- Sürüm ve uyarılar ----------
-  async function surumDenetle() {
-    try {
-      const r = await fetch('version.json', { cache: 'no-store' });
-      if (!r.ok) return;
-      const v = (await r.json()).surum;
-      if (v && v !== SURUM && durum.yeniSurum !== v) { durum.yeniSurum = v; if (!durum.kilitli && !document.querySelector('.perde')) ekran(); }
-    } catch (e) { /* çevrimdışı */ }
-  }
-  async function yenile() { try { const k = await navigator.serviceWorker?.getRegistration(); await k?.update(); } catch (e) {} location.reload(); }
-  function seritler() {
-    const h = [];
-    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
-    const anaEkrandan = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-    if (ios && !anaEkrandan && location.protocol === 'https:')
-      h.push('<div class="serit tehlike"><b>Bu sayfayı ana ekrandaki F(+) Muhasebe simgesinden açın.</b> Safari\'de açılan sayfa uygulamanın verisini görmez; burada girilen kayıtlar uygulamaya geçmez.</div>');
-    if (durum.yeniSurum) h.push(`<div class="serit uyari"><b>Yeni sürüm hazır (${esc(durum.yeniSurum)}).</b> Verileriniz yerinde kalır.<br><button class="ana kucukdugme" id="yenile" type="button">Şimdi yenile</button></div>`);
-    return h.join('');
-  }
+    const sorgu = `SELECT tx_type, payment_method, bank_id, net_amount, pos_released, gross_amount, category
+      FROM transactions WHERE branch_id = ? AND tx_date <= ?`;
+    const stmt = db.prepare(sorgu);
+    stmt.bind([Number(subeId), tarih]);
 
-  // ---------- Çerçeve ----------
-  const SEKMELER = [['ana', 'Ana Sayfa'], ['rapor', 'Raporlar'], ['kasa', 'Kasa'], ['yedek', 'Yedek'], ['ayarlar', 'Ayarlar']];
-  function cerceve(baslik, govde, bilgi) {
-    const subeli = durum.sekme === 'ana' || durum.sekme === 'kasa' || durum.sekme === 'rapor';
-    const subeSecici = subeli && durum.db ? `<label class="subeetiket"><span class="subenokta" aria-hidden="true"></span><span class="gizli">Şube</span><select id="sube" aria-label="Şube">${I.subeler(durum.db).map(b =>
-      `<option value="${b.id}" ${b.id === durum.sube ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>` : '';
-    kok.innerHTML = `<header><div class="ust"><div class="logo">${LOGO_SVG}</div><h1>${esc(baslik)}</h1>
-      <button class="ikon" id="kilit" type="button" aria-label="Programı kilitle">${KILIT_SVG}</button></div>${subeSecici}</header>
-      <main>${seritler()}${bilgi ? `<div class="serit uyari" role="status">${esc(bilgi)}</div>` : ''}${govde}
-      <p class="kucuk" style="text-align:center">Sürüm ${esc(SURUM)}</p></main>
-      <nav class="alt" aria-label="Ana menü"><div class="marka">${LOGO_SVG}<span>F(+) Muhasebe<small>F(+) Eğitim Teknolojileri</small></span></div>${SEKMELER.map(([k, ad]) =>
-        `<button type="button" data-sekme="${k}" class="${durum.sekme === k ? 'secili' : ''}" ${durum.sekme === k ? 'aria-current="page"' : ''}>${IKON[k]}<span>${ad}</span></button>`).join('')}</nav>`;
-    const sube = durum.db && subeli ? I.subeler(durum.db).find(b => b.id === durum.sube) : null;
-    const ton = sube ? subeTonu(sube, I.subeler(durum.db)) : null;
-    document.body.style.backgroundColor = ton ? ton.zemin : '';
-    document.body.style.setProperty('--subeRenk', ton ? ton.serit : 'transparent');
-    document.getElementById('kilit').onclick = kilitle;
-    kok.querySelector('nav.alt').onclick = e => { const b = e.target.closest('button[data-sekme]'); if (b && !b.disabled) { durum.sekme = b.dataset.sekme; ekran(); } };
-    const y = document.getElementById('yenile'); if (y) y.onclick = yenile;
-    const s = document.getElementById('sube'); if (s) s.onchange = () => { durum.sube = Number(s.value); D.yaz({ ayar: { kilitDk: durum.kilitDk, sube: durum.sube } }); ekran(); };
-  }
-  async function otomatikKapanis() {
-    if (!durum.db || durum.kilitli || teslimEdildi()) return 0;
-    const r = await yazVeKaydet(() => I.otomatikKapat(durum.db, I.yerelTarih(new Date())));
-    return r.ok ? r.kapanan : 0;
-  }
-  const otomatikMesaj = n => n ? n + ' geçmiş kasa günü otomatik kapatıldı (masaüstündeki 00:00 kontrolü).' : undefined;
-  setInterval(async () => {
-    if (durum.kilitli || document.querySelector('.perde')) return;
-    const n = await otomatikKapanis(); if (n) ekran(otomatikMesaj(n));
-  }, 60000);
+    while (stmt.step()) {
+      const r = stmt.getAsObject();
+      const tur = String(r.tx_type || '').trim();
+      const isaret = tur === 'Gelir' ? 1 : -1;
+      const tutar = C.kurus(r.net_amount != null ? r.net_amount : r.gross_amount);
+      const transfer = String(r.category || '').trim() === 'Şube Transferi';
 
-  async function ekran(bilgi) {
-    if (durum.kilitli) return;
-    if (durum.sekme === 'yedek') return yedekEkrani(bilgi);
-    if (durum.sekme === 'ayarlar') return ayarlarEkrani(bilgi);
-    if (durum.sekme === 'kasa') return kasaEkrani(bilgi);
-    if (durum.sekme === 'rapor') return raporEkrani(bilgi);
-    return anaSayfa(bilgi);
-  }
+      if (!transfer) {
+        if (isaret > 0) gelir += tutar;
+        else gider += tutar;
+      }
 
-  const SUBE_TONLARI = { lise: { zemin: '#F7F4EA', serit: '#FFC400' }, ortaokul: { zemin: '#EEF3F2', serit: '#00686C' } };
-  function subeTonu(sube, hepsi) {
-    const ad = String(sube.name || '').toLocaleLowerCase('tr-TR');
-    if (ad.includes('ortaokul')) return SUBE_TONLARI.ortaokul;
-    if (ad.includes('lise')) return SUBE_TONLARI.lise;
-    return hepsi.findIndex(b => b.id === sube.id) % 2 === 0 ? SUBE_TONLARI.lise : SUBE_TONLARI.ortaokul;
-  }
-  function gunGezgin(o) {
-    const bugun = I.yerelTarih(new Date());
-    return `<div class="gunsatiri"><div class="gungezgin"><button class="ok" id="gunOnce" type="button" aria-label="Önceki gün">‹</button>
-        <label class="tarihetiket"><span class="kucuk">Gün</span><input type="date" id="tarih" value="${esc(durum.tarih)}" aria-label="Gün"></label>
-        <button class="ok" id="gunSonra" type="button" aria-label="Sonraki gün">›</button></div>
-        <span class="cip ${o.kapali ? 'kapali' : 'acik'}">Kasa ${o.kapali ? 'KAPALI' : 'AÇIK'}</span></div>
-      <p class="gunadi">${esc(gunAdi(durum.tarih))}${durum.tarih !== bugun ? '<button class="bugundugme" id="gunBugun" type="button">Bugüne dön</button>' : ''}</p>`;
-  }
-  function gunGezginBagla() {
-    const yenileOdakla = async id => { await ekran(); const el = document.getElementById(id) || document.getElementById('gunOnce'); if (el) el.focus(); };
-    const kay = (n, id) => { const d = new Date(durum.tarih + 'T12:00:00'); d.setDate(d.getDate() + n); durum.tarih = I.yerelTarih(d); yenileOdakla(id); };
-    document.getElementById('tarih').onchange = e => { if (e.target.value) { durum.tarih = e.target.value; ekran(); } };
-    document.getElementById('gunOnce').onclick = () => kay(-1, 'gunOnce');
-    document.getElementById('gunSonra').onclick = () => kay(1, 'gunSonra');
-    const b = document.getElementById('gunBugun'); if (b) b.onclick = () => { durum.tarih = I.yerelTarih(new Date()); yenileOdakla('gunOnce'); };
-  }
+      const pm = String(r.payment_method || '').trim().toLocaleLowerCase('tr-TR');
+      const bid = r.bank_id != null && r.bank_id !== '' ? Number(r.bank_id) : null;
 
-  // ---------- Ana Sayfa ----------
-  function bosVeri() {
-    return `<section class="kart"><p class="etiket">Veri</p><p style="margin:0 0 4px;font-size:15px"><b>Bu cihazda henüz veri yok.</b></p>
-      <p class="kucuk" style="margin:0">Masaüstü programda <b>Yedekleme › ZIP Yedeği Al</b> ile aldığınız son yedeği açın. Kayıtlar kaldığı yerden devam eder.</p>
-      <button class="ana" id="yedekAc" type="button">Yedek aç</button></section>`;
-  }
-  async function anaSayfa(bilgi) {
-    const sonYedek = await D.al('son_yedek');
-    if (durum.kilitli) return;
-    if (!durum.db) { cerceve('F(+) Muhasebe', bosVeri(), bilgi); document.getElementById('yedekAc').onclick = () => dosyaSec(yedekAc); return; }
-    const o = I.gunOzeti(durum.db, durum.tarih, durum.sube), g = I.genelKasa(durum.db, durum.tarih), tl = C.tl;
-    const teslim = teslimEdildi();
-    const bekleyen = (durum.meta && durum.meta.degisiklik) || 0;
-    const ust = teslim
-      ? `<div class="serit tehlike"><b>Bayrak diğer cihazda</b> (teslim: ${tarihSaat(durum.meta.teslimZamani)}). Kayıt girişi kapalı. Güncel veriyle devam etmek için diğer cihazdan aldığınız yedeği <b>Yedek</b> sekmesinden açın.</div>`
-      : (bekleyen ? `<div class="serit uyari">Son yedekten sonra bu cihazda ${bekleyen} kayıt işlemi yapıldı. Gün sonunda <b>Yedek</b> sekmesinden yedek alın.${sonYedek ? '' : ' Bu cihazda henüz yedek alınmadı.'}</div>` : '');
-    const hareketler = o.hareketler.length ? o.hareketler.map(h => {
-      const gelir = h.tx_type === 'Gelir';
-      return `<button type="button" class="hareket" data-id="${h.id}" ${teslim ? 'disabled' : ''}>
-        <span class="yan ${gelir ? 'g' : 'c'}" aria-hidden="true"></span><span class="saat">${esc(h.tx_time)}</span>
-        <span class="orta"><b>${esc(h.category)}</b><span class="kucuk">${esc(h.description || '—')} · ${esc(h.payment_method)}${h.pos_manual_mode && !h.pos_released ? ' · POS bekliyor' : ''}</span></span>
-        <b class="${gelir ? 'yesil' : 'kirmizi'}">${gelir ? '+' : '−'}${tl(C.kurus(h.net_amount)).replace('−', '')}</b></button>`;
-    }).join('') : '<p class="kucuk" style="margin:8px 0">Bu gün için hareket yok.</p>';
-    const govde = `${ust}<div class="anaizgara"><div class="a-gun">${gunGezgin(o)}</div>
-      <div class="a-btn"><div class="iki arac"><button class="ikinci" id="posCozum" type="button">POS manuel çözüm</button><button class="ikinci" id="kasaFoyu" type="button">Günlük kasa föyü</button></div>
-        <div class="iki"><button class="gelirbtn" id="gelir" type="button" ${teslim ? 'disabled' : ''}>+ Gelir</button><button class="giderbtn" id="gider" type="button" ${teslim ? 'disabled' : ''}>+ Gider</button></div></div>
-      <section class="kart a-ozet"><div class="ozetnet"><span class="etiket" style="margin:0">Günün neti</span><b class="${o.net < 0 ? 'kirmizi' : ''}">${tl(o.net)}</b></div>
-        <div class="uc"><div><span class="kucuk">Gelir</span><b class="yesil">${tl(o.gelir)}</b></div><div><span class="kucuk">Gider</span><b class="kirmizi">${tl(o.gider)}</b></div><div><span class="kucuk">Net</span><b>${tl(o.net)}</b></div></div>
-        <p class="etiket" style="margin-top:12px">Ödeme kanalı</p>
-        <div class="uc"><div><span class="kucuk">Nakit</span><b>${tl(o.nakit)}</b></div><div><span class="kucuk">Kart/POS</span><b>${tl(o.kart)}</b></div><div><span class="kucuk">Havale/EFT</span><b>${tl(o.havale)}</b></div></div></section>
-      <section class="kart a-har"><p class="etiket">Günün hareketleri (${o.hareketler.length})</p>${hareketler}
-        ${teslim ? '' : '<p class="kucuk" style="margin:8px 0 0">Düzeltmek ya da silmek için harekete dokunun.</p>'}</section>
-      <section class="kart a-genel"><p class="etiket">Kurum geneli kasa</p>
-        ${g.subeler.map(s => `<div class="satir"><span>${esc(s.ad)}</span><b>${tl(s.kasa)}</b></div>`).join('')}
-        <div class="satir toplam"><span>Genel kasa toplamı</span><b>${tl(g.toplam)}</b></div>
-        <p class="kucuk" style="margin:6px 0 0">Şubeler arası transferler kurum gelir/giderine dahil edilmez.</p></section></div>`;
-    if (durum.kilitli) return;
-    cerceve('Ana Sayfa', govde, bilgi);
-    dugmeleriYerlestir();
-    gunGezginBagla();
-    document.getElementById('posCozum').onclick = posEkrani;
-    document.getElementById('kasaFoyu').onclick = kasaFoyuAc;
-    if (!teslim) {
-      document.getElementById('gelir').onclick = () => kayitFormu('Gelir');
-      document.getElementById('gider').onclick = () => kayitFormu('Gider');
-      kok.querySelectorAll('button.hareket').forEach(b => b.onclick = () => {
-        const h = o.hareketler.find(x => x.id === Number(b.dataset.id)); if (h) kayitFormu(h.tx_type, h);
-      });
+      if (pm === 'nakit') {
+        nakit += isaret * tutar;
+      } else if (pm === 'kart/pos' || pm === 'pos' || pm.includes('pos') || pm.includes('kart')) {
+        if (!Number(r.pos_released)) {
+          const posTutar = C.kurus(r.gross_amount != null ? r.gross_amount : r.net_amount);
+          if (bid != null && posMap.has(bid)) {
+            posMap.get(bid).tutar += isaret * posTutar;
+          } else if (bid != null) {
+            posMap.set(bid, { id: bid, ad: 'POS #' + bid, tutar: isaret * posTutar });
+          } else {
+            tanimsizBanka += isaret * posTutar;
+          }
+        } else {
+          const hedefId = bid != null && posHedefMap.has(bid) ? posHedefMap.get(bid) : bid;
+          if (hedefId != null && normalMap.has(hedefId)) {
+            normalMap.get(hedefId).tutar += isaret * tutar;
+          } else {
+            tanimsizBanka += isaret * tutar;
+          }
+        }
+      } else {
+        if (bid != null && normalMap.has(bid)) {
+          normalMap.get(bid).tutar += isaret * tutar;
+        } else {
+          tanimsizBanka += isaret * tutar;
+        }
+      }
     }
-  }
+    stmt.free();
 
-  const GENIS = matchMedia('(min-width:960px)');
-  function dugmeleriYerlestir() {
-    const btn = kok.querySelector('.a-btn'), bas = kok.querySelector('header'); if (!btn || !bas) return;
-    if (GENIS.matches) { let bant = bas.querySelector('.aracbant'); if (!bant) { bant = document.createElement('div'); bant.className = 'aracbant'; bas.appendChild(bant); } bant.appendChild(btn); }
-    else { const gun = kok.querySelector('.a-gun'); if (gun && btn.previousElementSibling !== gun) gun.after(btn); const b = bas.querySelector('.aracbant'); if (b) b.remove(); }
-  }
-  GENIS.addEventListener('change', dugmeleriYerlestir);
+    const normaller = [...normalMap.values()];
+    if (tanimsizBanka !== 0) normaller.push({ id: 0, ad: 'Diğer Banka Hesapları', tutar: tanimsizBanka });
+    const poslar = [...posMap.values()];
+    const posToplam = poslar.reduce((s, x) => s + x.tutar, 0);
+    const bankaToplam = normaller.reduce((s, x) => s + x.tutar, 0);
 
-  // ---------- Kayıt formu (ekle / düzelt / sil) ----------
-  function perdeyiKapat() { document.querySelectorAll('.perde').forEach(p => p.remove()); document.body.classList.remove('foybaski'); }
-  function kayitFormu(tur, eski) {
-    if (teslimEdildi()) return;
-    const subeId = durum.sube, bankalar = I.bankalar(durum.db, subeId);
-    const perde = document.createElement('div'); perde.className = 'perde';
-    perde.innerHTML = `<div class="sayfa" role="dialog" aria-modal="true" aria-labelledby="fbaslik">
-      <h2 id="fbaslik">${eski ? 'Hareketi düzelt' : esc(tur) + ' kaydı'}</h2>
-      <div class="alanlar">
-        <label class="genis">Tutar (₺)<input type="text" id="fTutar" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${eski ? esc(String(eski.gross_amount).replace('.', ',')) : ''}"></label>
-        ${eski ? `<label>Tür<select id="fTur"><option ${tur === 'Gelir' ? 'selected' : ''}>Gelir</option><option ${tur === 'Gider' ? 'selected' : ''}>Gider</option></select></label>` : ''}
-        <label>Tarih<input type="date" id="fTarih" value="${esc(eski ? eski.tx_date : durum.tarih)}"></label>
-        <label>Saat<input type="time" id="fSaat" value="${esc(eski ? eski.tx_time : I.yerelSaat(new Date()))}"></label>
-        <label class="genis">Kategori<select id="fKategori"></select></label>
-        <label>Ödeme<select id="fOdeme"></select></label>
-        <label id="fBankaAlan">Hesap<select id="fBanka"></select></label>
-        <label>Referans No<input type="text" id="fRef" value="${esc(eski ? eski.reference_no || '' : '')}"></label>
-        <label class="genis">Açıklama<textarea id="fAciklama" rows="2">${esc(eski ? eski.description || '' : '')}</textarea></label>
-      </div>
-      <div class="hata" id="fHata" role="alert"></div>
-      <div class="dugmeler"><button type="button" class="ikinci" id="fVazgec">Vazgeç</button><button type="button" class="ana" id="fKaydet">Kaydet</button></div>
-      ${eski ? '<button type="button" class="silbtn" id="fSil">Bu hareketi sil</button>' : ''}</div>`;
-    document.body.appendChild(perde);
-    const $ = id => perde.querySelector('#' + id);
-    const aktifTur = () => (eski ? $('fTur').value : tur);
-    function kategoriler() {
-      const t = aktifTur(), liste = (t === 'Gelir' ? I.GELIR_KATEGORI : I.GIDER_KATEGORI).slice();
-      const secili = eski && eski.tx_type === t ? eski.category : $('fKategori').value;
-      if (secili && !liste.includes(secili)) liste.unshift(secili);
-      $('fKategori').innerHTML = liste.map(k => `<option ${k === secili ? 'selected' : ''}>${esc(k)}</option>`).join('');
-    }
-    function odemeler() {
-      const t = aktifTur(), kart = $('fKategori').value === 'Kredi Kartı Gideri';
-      const liste = I.ODEME[t].filter(o => !kart || o === 'Nakit' || o === 'Banka');
-      const secili = liste.includes($('fOdeme').value) ? $('fOdeme').value : (eski && liste.includes(eski.payment_method) ? eski.payment_method : liste[0]);
-      $('fOdeme').innerHTML = liste.map(o => `<option ${o === secili ? 'selected' : ''}>${o}</option>`).join('');
-      hesaplar();
-    }
-    function hesaplar() {
-      const o = $('fOdeme').value, banka = o !== 'Nakit';
-      $('fBankaAlan').style.display = banka ? '' : 'none';
-      if (!banka) { $('fBanka').innerHTML = ''; return; }
-      const tip = o === 'Kart/POS' ? 'POS' : 'NORMAL', uygun = bankalar.filter(b => (b.account_type || 'NORMAL') === tip);
-      const secili = eski && eski.bank_id ? eski.bank_id : null;
-      $('fBanka').innerHTML = (uygun.length ? '<option value="">Seçiniz</option>' : `<option value="">${tip === 'POS' ? 'Bu şubeye tanımlı POS hesabı yok' : 'Bu şubeye tanımlı banka hesabı yok'}</option>`) +
-        uygun.map(b => `<option value="${b.id}" ${b.id === secili ? 'selected' : ''}>${esc(b.name)}${b.account_label ? ' - ' + esc(b.account_label) : ''}</option>`).join('');
-    }
-    kategoriler(); odemeler();
-    if (eski) $('fTur').onchange = () => { kategoriler(); odemeler(); };
-    $('fKategori').onchange = odemeler; $('fOdeme').onchange = hesaplar;
-    $('fVazgec').onclick = perdeyiKapat;
-    const hataGoster = m => { $('fHata').textContent = m; };
-    let mesgul = false;
-    const kilitDugmeler = k => perde.querySelectorAll('#fKaydet,#fSil,#fVazgec').forEach(b => { b.disabled = k; });
-    async function calistir(is) {
-      if (mesgul) return; mesgul = true; kilitDugmeler(true); hataGoster('');
-      try { await is(); } finally { mesgul = false; if (perde.isConnected) kilitDugmeler(false); }
-    }
-    const sonuc = (r, basari) => {
-      if (r.ok) { perdeyiKapat(); ekran(basari); return; }
-      if (r.eski) { perdeyiKapat(); ekran(r.mesaj); return; }
-      hataGoster(r.mesaj);
+    return {
+      nakit,
+      normaller,
+      bankaToplam,
+      poslar,
+      posToplam,
+      toplam: nakit + bankaToplam + posToplam,
+      gelir,
+      gider
     };
-    $('fKaydet').onclick = () => calistir(async () => {
-      const tutar = C.tutarOku($('fTutar').value);
-      if (!(tutar > 0)) return hataGoster('Tutarı yazın (ör. 1.250,50).');
-      const veri = { tx_type: aktifTur(), tx_date: $('fTarih').value, tx_time: $('fSaat').value, category: $('fKategori').value,
-        payment_method: $('fOdeme').value, bank_id: $('fBanka').value || null, gross_amount: tutar, reference_no: $('fRef').value, description: $('fAciklama').value };
-      let r = await yazVeKaydet(() => eski ? I.duzelt(durum.db, eski.id, veri, subeId) : I.ekle(durum.db, veri, subeId));
-      if (!r.ok && r.kapaliGun) {
-        if (!confirm(r.mesaj)) return;
-        r = await yazVeKaydet(() => I.ekle(durum.db, veri, subeId, { kapaliGunOnayi: true }));
-      }
-      if (r.ok) durum.tarih = veri.tx_date;
-      sonuc(r, eski ? 'Hareket düzeltildi.' : veri.tx_type + ' kaydedildi.');
-    });
-    if (eski) $('fSil').onclick = () => calistir(async () => {
-      const transfer = eski.category === 'Şube Transferi';
-      if (!confirm(transfer ? 'Bu bir şube transferi. Silinirse iki şubedeki iki tarafı birlikte silinir. Devam edilsin mi?' : 'Bu hareket silinsin mi? Bu işlem geri alınamaz (son yedek hariç).')) return;
-      const r = await yazVeKaydet(() => I.sil(durum.db, eski.id, subeId));
-      sonuc(r, r.silinen > 1 ? 'Transfer iki tarafıyla silindi.' : 'Hareket silindi.');
-    });
-    setTimeout(() => { const a = document.activeElement; if (!a || a === document.body || !a.closest('.perde')) $('fTutar').focus(); }, 50);
   }
 
-  // ---------- Kasa ----------
-  function altSayfa(baslik, icerik, dugme) {
-    const perde = document.createElement('div'); perde.className = 'perde';
-    perde.innerHTML = `<div class="sayfa" role="dialog" aria-modal="true" aria-labelledby="sBaslik"><h2 id="sBaslik">${esc(baslik)}</h2>
-      ${icerik}<div class="hata" id="sHata" role="alert"></div>
-      <div class="dugmeler"><button type="button" class="ikinci" id="sVazgec">Vazgeç</button><button type="button" class="ana" id="sTamam">${esc(dugme)}</button></div></div>`;
-    document.body.appendChild(perde);
-    const $ = id => perde.querySelector('#' + id), hataGoster = m => { $('sHata').textContent = m; };
-    let mesgul = false;
-    const kilit = k => perde.querySelectorAll('#sTamam,#sVazgec').forEach(b => { b.disabled = k; });
-    $('sVazgec').onclick = perdeyiKapat;
-    const tamam = is => { $('sTamam').onclick = async () => {
-      if (mesgul) return; mesgul = true; kilit(true); hataGoster('');
-      try {
-        const r = await is(); if (!r) return;
-        if (r.ok || r.eski) { perdeyiKapat(); ekran(r.ok ? r.basari : r.mesaj); } else hataGoster(r.mesaj);
-      } finally { mesgul = false; if (perde.isConnected) kilit(false); }
-    }; };
-    return { perde, $, tamam, hataGoster };
+  function genelKasaKumulatif(db, tarih) {
+    const liste = I.subeler(db);
+    const gunGenel = I.genelKasa(db, tarih);
+    const kapaliMap = new Map(gunGenel.subeler.map(x => [Number(x.id || 0), !!x.kapali]));
+    const subeler = liste.map((b, i) => {
+      const kd = kasaDurumuHesapla(db, tarih, b.id);
+      const kapali = kapaliMap.has(Number(b.id)) ? kapaliMap.get(Number(b.id)) : !!(gunGenel.subeler[i] && gunGenel.subeler[i].kapali);
+      return {
+        id: b.id, ad: b.name, kapali,
+        nakit: kd.nakit, banka: kd.bankaToplam, pos: kd.posToplam, kasa: kd.toplam,
+        gelir: kd.gelir, gider: kd.gider
+      };
+    });
+    return {
+      subeler,
+      nakit: subeler.reduce((s, x) => s + x.nakit, 0),
+      banka: subeler.reduce((s, x) => s + x.banka, 0),
+      pos: subeler.reduce((s, x) => s + x.pos, 0),
+      toplam: subeler.reduce((s, x) => s + x.kasa, 0),
+      gelir: subeler.reduce((s, x) => s + x.gelir, 0),
+      gider: subeler.reduce((s, x) => s + x.gider, 0)
+    };
   }
+
   async function kasaEkrani(bilgi) {
     if (!durum.db) { cerceve('Kasa', bosVeri(), bilgi); document.getElementById('yedekAc').onclick = () => dosyaSec(yedekAc); return; }
-    const o = I.gunOzeti(durum.db, durum.tarih, durum.sube), g = I.genelKasa(durum.db, durum.tarih), tl = C.tl, teslim = teslimEdildi();
+    const o = I.gunOzeti(durum.db, durum.tarih, durum.sube);
+    const g = genelKasaKumulatif(durum.db, durum.tarih);
+    const kd = kasaDurumuHesapla(durum.db, durum.tarih, durum.sube);
     const k = o.kapali ? I.kapanisBilgisi(durum.db, durum.tarih, durum.sube) : null;
     const sube = (I.subeler(durum.db).find(b => b.id === durum.sube) || {}).name || '';
-    const govde = `${teslim ? '<div class="serit tehlike"><b>Bayrak diğer cihazda.</b> Kasa işlemleri kapalı; güncel yedeği <b>Yedek</b> sekmesinden açın.</div>' : ''}
-      <div class="anaizgara"><div class="a-gun">${gunGezgin(o)}</div>
-      <section class="kart a-ozet"><p class="etiket">${esc(sube)} kasası</p>
-        <div class="uc"><div><span class="kucuk">Nakit</span><b>${tl(o.nakit)}</b></div><div><span class="kucuk">Kart/POS</span><b>${tl(o.kart)}</b></div><div><span class="kucuk">Havale/EFT</span><b>${tl(o.havale)}</b></div></div>
-        <div class="satir toplam" style="margin-top:8px"><span>Kasa toplamı</span><b>${tl(o.nakit + o.kart + o.havale)}</b></div>
-        <div class="satir"><span>Gelir / Gider</span><span><b class="yesil">${tl(o.gelir)}</b> / <b class="kirmizi">${tl(o.gider)}</b></span></div>
-        ${k ? `<p class="kucuk" style="margin:8px 0 0">Kapanış: ${esc(k.closed_at || '')}${k.note ? ' · ' + esc(k.note) : ''}</p>` : ''}
-        ${teslim ? '' : (o.kapali ? '<button class="ikinci" id="kasaAc" type="button">Kasayı yeniden aç</button>' : '<button class="ana" id="kasaKapat" type="button">Kasayı kapat</button>')}</section>
-      <section class="kart a-btn"><p class="etiket">Şube transferi</p>
-        <p class="kucuk" style="margin:0">Şubeler arasında ya da şube içinde Nakit ↔ Banka aktarımı. İki şubede birer hareket oluşur; kurum gelir/giderine dahil edilmez.</p>
-        <button class="ana" id="transfer" type="button" ${teslim ? 'disabled' : ''}>Transfer yap</button></section>
-      <section class="kart a-har"><p class="etiket">Kurum geneli kasa · ${esc(gunAdi(durum.tarih))}</p>
-        <div class="tablo"><table><thead><tr><th>Şube</th><th>Nakit</th><th>Kart/POS</th><th>Havale/EFT</th><th>Toplam</th></tr></thead><tbody>
-        ${g.subeler.map(s => `<tr><td>${esc(s.ad)}${s.kapali ? ' <span class="kucuk">(kapalı)</span>' : ''}</td><td>${tl(s.nakit)}</td><td>${tl(s.kart)}</td><td>${tl(s.havale)}</td><td><b>${tl(s.kasa)}</b></td></tr>`).join('')}
-        </tbody><tfoot><tr><td>Toplam</td><td>${tl(g.nakit)}</td><td>${tl(g.kart)}</td><td>${tl(g.havale)}</td><td>${tl(g.toplam)}</td></tr></tfoot></table></div>
-        <div class="satir"><span>Kurum gelir / gider</span><span><b class="yesil">${tl(g.gelir)}</b> / <b class="kirmizi">${tl(g.gider)}</b></span></div></section></div>`;
+    const tl = C.tl, teslim = teslimEdildi();
+
+    const kasaStil = `<style>
+      .kasa-duzen{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;width:100%;min-width:0}
+      .kasa-duzen .kart{min-width:0;width:100%;box-sizing:border-box;border-radius:14px;padding:18px 20px}
+      .kasa-duzen .tablo{width:100%;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+      .kasa-duzen table{width:100%;border-collapse:collapse;white-space:nowrap}
+      .kasa-duzen th,.kasa-duzen td{padding:9px 10px;text-align:right;vertical-align:middle}
+      .kasa-duzen th:first-child,.kasa-duzen td:first-child{text-align:left}
+      .kasa-grup-baslik{font-size:12.5px;font-weight:700;color:#4b5563;margin:14px 0 6px}
+      .kasa-satir{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid rgba(0,0,0,.06)}
+      .kasa-satir:last-child{border-bottom:none}
+      .kasa-ara-toplam{display:inline-block;margin-top:8px;padding:5px 10px;border-radius:8px;background:#f3f4f6;font-size:12.5px;font-weight:600;color:#374151}
+      .kasa-genel-toplam{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;padding:12px 14px;border-radius:10px;background:#f9fafb;border:1.5px solid #1f2937;font-size:15px;font-weight:800}
+      .kasa-sag-kolon{display:flex;flex-direction:column;gap:16px;min-width:0}
+      @media (min-width:960px){
+        .kasa-duzen{grid-template-columns:minmax(0,1.25fr) minmax(0,0.95fr);align-items:start}
+        .kasa-duzen .kasa-tam{grid-column:1 / -1}
+      }
+    </style>`;
+
+    const bankaSatirlari = kd.normaller.length
+      ? kd.normaller.map(b => `<div class="kasa-satir"><span>• ${esc(b.ad)}</span><b>${tl(b.tutar)}</b></div>`).join('')
+      : '<p class="kucuk" style="margin:4px 0">Tanımlı banka hesabı yok.</p>';
+
+    const posSatirlari = kd.poslar.length
+      ? kd.poslar.map(p => `<div class="kasa-satir"><span>• POS Bloke · ${esc(p.ad)}</span><b>${tl(p.tutar)}</b></div>`).join('') +
+        `<div class="kasa-satir"><span>• POS Bloke Ara Toplamı</span><b>${tl(kd.posToplam)}</b></div>`
+      : '<p class="kucuk" style="margin:4px 0">POS bloke hesabı yok.</p>';
+
+    const govde = `${kasaStil}${teslim ? '<div class="serit tehlike"><b>Bayrak diğer cihazda.</b> Kasa işlemleri kapalı; güncel yedeği <b>Yedek</b> sekmesinden açın.</div>' : ''}
+      <div class="kasa-duzen">
+        <div class="kasa-tam">${gunGezgin(o)}</div>
+        <section class="kart a-ozet">
+          <h2 style="margin:0 0 2px;font-size:17px">Şube Kasa ve Banka Hesapları (Net Bakiye)</h2>
+          <p class="kucuk" style="margin:0 0 12px">${esc(sube)} · Tüm kasa ve banka hesaplarının başlangıçtan bugüne (${esc(durum.tarih)}) net güncel tutarları</p>
+          <div class="kasa-grup-baslik">Nakit Kasa (Elde / Kasa)</div>
+          <div class="kasa-satir"><span>Nakit Kasa (Elde)</span><b>${tl(kd.nakit)}</b></div>
+          <div class="kasa-grup-baslik">Banka Hesapları (Tüm Hesaplar Ayrı Ayrı)</div>
+          ${bankaSatirlari}
+          <div class="kasa-ara-toplam">Banka Hesapları Toplamı: ${tl(kd.bankaToplam)}</div>
+          <div class="kasa-grup-baslik">POS Bloke Hesapları</div>
+          ${posSatirlari}
+          <div class="kasa-genel-toplam"><span>KASA VE BANKA TOPLAMI</span><b>${tl(kd.toplam)}</b></div>
+          <div class="satir" style="margin-top:10px"><span class="kucuk">Günün gelir / gideri</span><span class="kucuk"><b class="yesil">${tl(o.gelir)}</b> / <b class="kirmizi">${tl(o.gider)}</b></span></div>
+          ${k ? `<p class="kucuk" style="margin:8px 0 0">Kapanış: ${esc(k.closed_at || '')}${k.note ? ' · ' + esc(k.note) : ''}</p>` : ''}
+          ${teslim ? '' : (o.kapali ? '<button class="ikinci" id="kasaAc" type="button" style="margin-top:12px">Kasayı yeniden aç</button>' : '<button class="ana" id="kasaKapat" type="button" style="margin-top:12px">Kasayı kapat</button>')}
+        </section>
+        <div class="kasa-sag-kolon">
+          <section class="kart a-btn">
+            <p class="etiket">Şube transferi</p>
+            <p class="kucuk" style="margin:0 0 10px">Şubeler arasında ya da şube içinde Nakit ↔ Banka aktarımı. İki şubede birer hareket oluşur; kurum gelir/giderine dahil edilmez.</p>
+            <button class="ana" id="transfer" type="button" ${teslim ? 'disabled' : ''}>Transfer yap</button>
+          </section>
+          <section class="kart a-har">
+            <p class="etiket">Kurum geneli kasa · ${esc(durum.tarih)} itibarıyla</p>
+            <div class="tablo"><table><thead><tr><th>Şube</th><th>Nakit</th><th>Banka</th><th>POS Bloke</th><th>Toplam</th></tr></thead><tbody>
+            ${g.subeler.map(s => `<tr><td>${esc(s.ad)}${s.kapali ? ' <span class="kucuk">(kapalı)</span>' : ''}</td><td>${tl(s.nakit)}</td><td>${tl(s.banka)}</td><td>${tl(s.pos)}</td><td><b>${tl(s.kasa)}</b></td></tr>`).join('')}
+            </tbody><tfoot><tr style="border-top:3px double currentColor"><td><b>Toplam</b></td><td><b>${tl(g.nakit)}</b></td><td><b>${tl(g.banka)}</b></td><td><b>${tl(g.pos)}</b></td><td><b>${tl(g.toplam)}</b></td></tr></tfoot></table></div>
+            <div class="satir" style="margin-top:8px"><span class="kucuk">Kümülatif kurum gelir / gider</span><span class="kucuk"><b class="yesil">${tl(g.gelir)}</b> / <b class="kirmizi">${tl(g.gider)}</b></span></div>
+          </section>
+        </div>
+      </div>`;
+
     if (durum.kilitli) return;
     cerceve('Kasa', govde, bilgi);
+    dugmeleriYerlestir();
     gunGezginBagla();
     if (teslim) return;
     const kp = document.getElementById('kasaKapat'); if (kp) kp.onclick = () => kasaKapatFormu(o);
     const ka = document.getElementById('kasaAc'); if (ka) ka.onclick = async () => {
-      const tarih = durum.tarih, sube = durum.sube;
+      const tarih = durum.tarih, subeId = durum.sube;
       if (!confirm(tarih + ' günü kasası yeniden açılsın mı? Kapanış kaydı silinir; günü tekrar kapatmanız gerekir.')) return;
       ka.disabled = true;
-      const r = await yazVeKaydet(() => I.kasaAc(durum.db, tarih, sube));
+      const r = await yazVeKaydet(() => I.kasaAc(durum.db, tarih, subeId));
       ekran(r.ok ? 'Kasa yeniden açıldı.' : r.mesaj);
     };
     document.getElementById('transfer').onclick = transferFormu;
   }
-  function kasaKapatFormu(o) {
-    if (teslimEdildi()) return;
-    const tarih = durum.tarih, sube = durum.sube, tl = C.tl;
-    const s = altSayfa('Kasayı kapat · ' + tarih, `<div class="satir"><span>Nakit</span><b>${tl(o.nakit)}</b></div>
-      <div class="satir"><span>Kart/POS</span><b>${tl(o.kart)}</b></div><div class="satir"><span>Havale/EFT</span><b>${tl(o.havale)}</b></div>
-      <div class="satir toplam"><span>Net (gelir − gider)</span><b>${tl(o.net)}</b></div>
-      <div class="alanlar" style="margin-top:10px"><label class="genis">Not (isteğe bağlı)<textarea id="kNot" rows="2"></textarea></label></div>`, 'Kasayı kapat');
-    s.tamam(async () => {
-      const r = await yazVeKaydet(() => I.kasaKapat(durum.db, tarih, sube, s.$('kNot').value));
-      return Object.assign(r, { basari: tarih + ' kasası kapatıldı.' });
-    });
-  }
-  function transferFormu() {
-    if (teslimEdildi()) return;
-    const kaynak = durum.sube, subeler = I.subeler(durum.db);
-    const normal = sid => I.bankalar(durum.db, sid).filter(b => (b.account_type || 'NORMAL') === 'NORMAL');
-    const secenek = sid => '<option value="N">Nakit</option>' + normal(sid).map(b => `<option value="${b.id}">${esc(b.name)}${b.account_label ? ' - ' + esc(b.account_label) : ''}</option>`).join('');
-    const ks = subeler.find(b => b.id === kaynak) || {};
-    const s = altSayfa('Şube transferi', `<div class="alanlar">
-      <label class="genis">Gönderen<input type="text" value="${esc(ks.name || '')}" disabled></label>
-      <label class="genis">Kaynak<select id="tKaynak">${secenek(kaynak)}</select></label>
-      <label class="genis">Alan şube<select id="tHedefSube">${subeler.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('')}</select></label>
-      <label class="genis">Hedef<select id="tHedef"></select></label>
-      <label>Tarih<input type="date" id="tTarih" value="${esc(durum.tarih)}"></label>
-      <label>Tutar (₺)<input type="text" id="tTutar" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>
-      <label class="genis">Açıklama<textarea id="tAciklama" rows="2" placeholder="Hesaplar arası transfer"></textarea></label></div>`, 'Transferi kaydet');
-    const $ = s.$, ilkBaska = subeler.find(b => b.id !== kaynak);
-    if (ilkBaska) $('tHedefSube').value = String(ilkBaska.id);
-    const hedefler = () => { $('tHedef').innerHTML = secenek(Number($('tHedefSube').value)); };
-    hedefler(); $('tHedefSube').onchange = hedefler;
-    s.tamam(async () => {
-      const tutar = C.tutarOku($('tTutar').value);
-      if (!(tutar > 0)) { s.hataGoster('Tutarı yazın (ör. 1.250,50).'); return null; }
-      const k = $('tKaynak').value, h = $('tHedef').value;
-      const veri = { target_branch_id: Number($('tHedefSube').value), amount: tutar, tx_date: $('tTarih').value, description: $('tAciklama').value,
-        source_type: k === 'N' ? 'Nakit' : 'Banka', source_bank_id: k === 'N' ? null : Number(k), target_type: h === 'N' ? 'Nakit' : 'Banka', target_bank_id: h === 'N' ? null : Number(h) };
-      const r = await yazVeKaydet(() => I.transfer(durum.db, veri, kaynak));
-      if (r.ok) durum.tarih = veri.tx_date;
-      return Object.assign(r, { basari: 'Transfer kaydedildi (' + (r.reference_no || '') + ').' });
-    });
-    setTimeout(() => { const a = document.activeElement; if (!a || a === document.body || !a.closest('.perde')) $('tTutar').focus(); }, 50);
-  }
-
-  // ---------- Manuel POS çözümü ----------
-  function posEkrani() {
-    if (durum.kilitli || !durum.db) return;
-    perdeyiKapat();
-    const sube = durum.sube, tl = C.tl, teslim = teslimEdildi();
-    const bekleyen = I.bekleyenPos(durum.db, sube), gecmis = I.posGecmisi(durum.db, sube);
-    const gruplar = new Map();
-    for (const x of bekleyen) {
-      const g = gruplar.get(x.bank_id) || { bank_id: x.bank_id, pos_name: x.pos_name, account_label: x.account_label, settlement_bank_id: x.settlement_bank_id, remaining_amount: 0, tx_date: x.tx_date };
-      g.remaining_amount += Number(x.remaining_amount); gruplar.set(x.bank_id, g);
-    }
-    const ad = x => esc(x.pos_name) + (x.account_label ? ' - ' + esc(x.account_label) : '');
-    const perde = document.createElement('div'); perde.className = 'perde';
-    perde.innerHTML = `<div class="sayfa genis" role="dialog" aria-modal="true" aria-labelledby="pBaslik"><h2 id="pBaslik">POS manuel çözüm</h2>
-      <p class="kucuk" style="margin-top:-6px">POS hesabındaki bekleyen tutarı topluca ya da kısmen, veya tek bir tahsilatı banka hesabına aktarın. Komisyon TL olarak girilir.</p>
-      ${teslim ? '<div class="serit tehlike">Bayrak diğer cihazda; çözüm yapılamaz, yalnız görüntülenir.</div>' : ''}
-      <p class="etiket" style="margin-top:12px">POS hesapları</p>
-      ${[...gruplar.values()].map((g, i) => `<div class="satir"><span><b>${ad(g)}</b><br><span class="kucuk">Bekleyen ${tl(C.kurus(g.remaining_amount))}</span></span>
-        <button class="ana kucukdugme" type="button" data-grup="${i}" ${teslim ? 'disabled' : ''}>Toplu / kısmi çöz</button></div>`).join('') || '<p class="kucuk">Bekleyen POS tahsilatı yok.</p>'}
-      ${bekleyen.length ? `<p class="etiket" style="margin-top:14px">Tahsilatlar</p>${bekleyen.map((x, i) => `<div class="satir"><span>${esc(x.tx_date)} · ${ad(x)}<br><span class="kucuk">${esc(x.category || '')}${x.description ? ' · ' + esc(x.description) : ''} · bekleyen ${tl(C.kurus(x.remaining_amount))}</span></span>
-        <button class="ikinci kucukdugme" type="button" data-tah="${i}" ${teslim ? 'disabled' : ''}>Tahsilatı çöz</button></div>`).join('')}` : ''}
-      ${gecmis.length ? `<p class="etiket" style="margin-top:14px">Manuel çözülenler</p>${gecmis.map((x, i) => `<div class="satir"><span>${esc(x.release_date)} → ${esc(x.target_name)}<br><span class="kucuk">Brüt ${tl(C.kurus(x.gross_amount))} · komisyon ${tl(C.kurus(x.commission_amount))} · net ${tl(C.kurus(x.amount))}</span></span>
-        <button class="ikinci kucukdugme silbtn" type="button" data-geri="${i}" ${teslim ? 'disabled' : ''}>Geri al</button></div>`).join('')}` : ''}
-      <div class="dugmeler" style="grid-template-columns:1fr"><button type="button" class="ikinci" id="pKapat">Kapat</button></div></div>`;
-    document.body.appendChild(perde);
-    const liste = [...gruplar.values()];
-    perde.querySelector('#pKapat').onclick = perdeyiKapat;
-    perde.querySelectorAll('[data-grup]').forEach(b => { b.onclick = () => posCozFormu(Object.assign({ toplu: true }, liste[Number(b.dataset.grup)])); });
-    perde.querySelectorAll('[data-tah]').forEach(b => { b.onclick = () => posCozFormu(bekleyen[Number(b.dataset.tah)]); });
-    perde.querySelectorAll('[data-geri]').forEach(b => { b.onclick = async () => {
-      const x = gecmis[Number(b.dataset.geri)], parti = x.batch_uid, subeNo = sube;
-      if (!confirm(`${x.release_date} tarihli ${C.tl(C.kurus(x.gross_amount))} POS çözümü geri alınsın mı? Tutar yeniden POS'ta bekleyen duruma döner.`)) return;
-      b.disabled = true;
-      const r = await yazVeKaydet(() => I.posGeriAl(durum.db, parti, subeNo));
-      if (r.ok) { await ekran('POS çözümü geri alındı.'); if (!durum.kilitli) posEkrani(); } else { perdeyiKapat(); ekran(r.mesaj); }
-    }; });
-  }
-  function posCozFormu(x) {
-    if (teslimEdildi()) return;
-    const sube = durum.sube, tl = C.tl;
-    const istek = (self.crypto && crypto.randomUUID) ? crypto.randomUUID() : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
-    const hedefler = I.bankalar(durum.db, sube).filter(b => (b.account_type || 'NORMAL') === 'NORMAL');
-    const bugun = I.yerelTarih(new Date()), varsayilan = durum.tarih < x.tx_date ? x.tx_date : (durum.tarih > bugun ? bugun : durum.tarih);
-    const kalan = Number(x.remaining_amount);
-    perdeyiKapat();
-    const s = altSayfa('POS tahsilatını manuel çöz', `<p class="kucuk" style="margin-top:-6px">${esc(x.pos_name)}${x.account_label ? ' - ' + esc(x.account_label) : ''}${x.toplu ? ' · toplu' : ' · ' + esc(x.tx_date) + ' tahsilatı'} · bekleyen <b>${tl(C.kurus(kalan))}</b></p>
-      <div class="alanlar">
-        <label class="genis">Çözülecek brüt tutar (₺)<input type="text" id="pTutar" inputmode="decimal" autocomplete="off" value="${esc(kalan.toFixed(2).replace('.', ','))}"></label>
-        <label>Komisyon (₺)<input type="text" id="pKom" inputmode="decimal" autocomplete="off" value="0,00"></label>
-        <label>Çözüm tarihi<input type="date" id="pTarih" min="${esc(x.tx_date)}" max="${esc(bugun)}" value="${esc(varsayilan)}"></label>
-        <label class="genis">Aktarılacak banka hesabı<select id="pHedef"><option value="">Seçin</option>${hedefler.map(b => `<option value="${b.id}" ${b.id === x.settlement_bank_id ? 'selected' : ''}>${esc(b.name)}${b.account_label ? ' - ' + esc(b.account_label) : ''}</option>`).join('')}</select></label>
-      </div><div class="satir toplam" style="margin-top:12px"><span>Bankaya geçecek net</span><b id="pNet">—</b></div>`, 'Çözümü kaydet');
-    const $ = s.$, net = () => { const t = C.tutarOku($('pTutar').value), k = C.tutarOku($('pKom').value) || 0; $('pNet').textContent = t > 0 ? tl(Math.round(t * 100) - Math.round(k * 100)) : '—'; };
-    $('pTutar').oninput = net; $('pKom').oninput = net; net();
-    s.tamam(async () => {
-      const t = C.tutarOku($('pTutar').value), k = $('pKom').value.trim() === '' ? 0 : C.tutarOku($('pKom').value);
-      if (!(t > 0)) { s.hataGoster('Çözülecek tutarı yazın (ör. 1.250,50).'); return null; }
-      if (!(k >= 0)) { s.hataGoster('Komisyonu yazın (0 olabilir).'); return null; }
-      if (!$('pHedef').value) { s.hataGoster('Aktarılacak banka hesabını seçin.'); return null; }
-      const veri = { amount: t, commission_amount: k, release_date: $('pTarih').value, target_bank_id: Number($('pHedef').value), request_uid: istek };
-      if (x.toplu) veri.source_bank_id = x.bank_id; else veri.transaction_id = x.id;
-      const r = await yazVeKaydet(() => I.posCoz(durum.db, veri, sube));
-      return Object.assign(r, { basari: `POS çözümü kaydedildi: ${tl(Math.round(r.gross_amount * 100))} − ${tl(Math.round(r.commission_amount * 100))} komisyon = ${tl(Math.round(r.net_amount * 100))}.` });
-    });
-  }
-
-  // ---------- Günlük kasa föyü (masaüstü A4 föyü; yazdır / PDF) ----------
-  function kasaFoyuAc() {
-    if (durum.kilitli || !durum.db) return;
-    perdeyiKapat();
-    const f = I.kasaFoyu(durum.db, durum.tarih, durum.sube), o = f.ozet, tl = C.tl;
-    const [y, a, g] = f.tarih.split('-');
-    const seciliSube = (I.subeler(durum.db).find(b => b.id === durum.sube) || {}).name || f.sube || '';
-    const subeDosyaAdi = String(seciliSube).trim().replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, '_') || 'sube';
-    const foy = document.createElement('div'); foy.className = 'perde foyperde';
-    foy.innerHTML = `<div class="foyarac"><button type="button" class="ana kucukdugme" id="foyYazdir">Yazdır / PDF</button><button type="button" class="ikinci kucukdugme" id="foyKapat">Kapat</button></div>
-      <article class="foy" aria-label="Günlük kasa föyü">
-        <div class="foybas"><span class="foylogo">F(+)</span><span class="foykurum">FORMÜL EĞİTİM KURUMLARI</span><span class="foyad">GÜNLÜK KASA FÖYÜ</span></div>
-        <div class="foybilgi"><span><b>Şube:</b> ${esc(f.sube)}</span><span><b>Tarih:</b> ${esc(g + '.' + a + '.' + y)}</span></div>
-        <table class="foytablo"><thead><tr><th>Saat</th><th>Tür</th><th>Kategori</th><th>Açıklama</th><th>Ödeme</th><th>Brüt</th><th>Komisyon</th><th>Net</th></tr></thead><tbody>
-        ${f.rows.map(x => `<tr><td>${esc(x.tx_time || '')}</td><td>${esc(x.tx_type)}</td><td>${esc(x.category)}</td><td>${esc(x.description || '')}</td><td>${esc(x.payment_label)}</td><td>${tl(x.kurus.brut)}</td><td>${tl(x.kurus.komisyon)}</td><td>${tl(x.kurus.net)}</td></tr>`).join('') || '<tr><td colspan="8" class="bosfoy">Bu tarihte hareket bulunmuyor.</td></tr>'}
-        </tbody></table>
-        <table class="foyozet"><tr><th>TOPLAM GELİR</th><td>${tl(o.gelir)}</td><th>TOPLAM GİDER</th><td>${tl(o.gider)}</td></tr>
-          <tr><th>NAKİT</th><td>${tl(o.nakit)}</td><th>POS</th><td>${tl(o.kart)}</td></tr>
-          <tr><th>BANKA / EFT</th><td>${tl(o.havale)}</td><th class="vurgu">GÜN SONU NET</th><td class="vurgu">${tl(o.net)}</td></tr></table>
-        <div class="foyimza"><div><b>Hazırlayan</b><span>Ad Soyad / İmza</span></div><div><b>Kontrol Eden</b><span>Ad Soyad / İmza</span></div></div>
-      </article>`;
-    document.body.appendChild(foy); document.body.classList.add('foybaski');
-    const kapat = perdeyiKapat;
-    foy.querySelector('#foyKapat').onclick = kapat;
-    foy.querySelector('#foyYazdir').onclick = () => {
-      const eski = document.title;
-      document.title = `günlük_kasa_${subeDosyaAdi}_${g}_${a}_${y}`;
-      window.print();
-      setTimeout(() => { document.title = eski; }, 1000);
-    };
-  }
-
-  // ---------- Raporlar ----------
-  const RAPOR_SEKME = [['banka', 'Banka'], ['pos', 'POS'], ['kasa', 'Kasa'], ['kart', 'Kredi kartı']];
-  function raporAraligi() {
-    if (!durum.rapor) { const n = new Date(); durum.rapor = { bas: I.yerelTarih(new Date(n.getFullYear(), n.getMonth(), 1)), son: I.yerelTarih(n), sekme: 'banka' }; }
-    return durum.rapor;
-  }
-  const kutu = (ad, deger, ek) => `<div class="rkutu"><span class="kucuk">${esc(ad)}</span><b>${deger}</b>${ek ? `<span class="kucuk">${ek}</span>` : ''}</div>`;
-  function raporSatirlari(rows, alan) {
-    if (!rows.length) return '<p class="kucuk bos">Bu tarih aralığında hareket yok.</p>';
-    const tl = C.tl;
-    return `<div class="rliste">${rows.map(x => {
-      const t = alan(x), eksi = t.isaret < 0;
-      return `<div class="rsatir"><span class="rtarih">${esc(t.tarih)}${t.saat ? '<br><span class="kucuk">' + esc(t.saat) + '</span>' : ''}</span>
-        <span class="orta"><b>${esc(t.baslik)}</b><span class="kucuk">${esc(t.alt)}</span></span>
-        <b class="${t.isaret === 0 ? '' : eksi ? 'kirmizi' : 'yesil'}">${t.isaret === 0 ? '' : eksi ? '−' : '+'}${tl(Math.abs(C.kurus(t.tutar)))}</b></div>`;
-    }).join('')}</div>`;
-  }
-  const hesapYazi = x => (x.bank_name || x.pos_name || '') + (x.account_label ? ' - ' + x.account_label : '');
-  const hareketAlani = x => ({ tarih: x.tx_date, saat: x.tx_time, baslik: x.category || x.tx_type, alt: [x.description, x.payment_method, hesapYazi(x)].filter(Boolean).join(' · '),
-    tutar: x.net_amount, isaret: x.tx_type === 'Gelir' ? 1 : -1 });
-  async function raporExcel(a, sube) {
-    let x;
-    try { x = self.Rapor.excelSayfalari(durum.db, a.sekme, a.bas, a.son, sube); } catch (e) { return ekran(e.message); }
-    let dosya;
-    try { dosya = new File([self.Excel.xlsxYaz(x.sayfalar, self.fflate)], x.dosyaAdi, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }); }
-    catch (e) { return ekran('Excel dosyası oluşturulamadı: ' + e.message); }
-    try {
-      if (navigator.canShare && navigator.canShare({ files: [dosya] })) { await navigator.share({ files: [dosya], title: dosya.name }); return; }
-    } catch (e) { if (e.name === 'AbortError') return; }
-    const l = document.createElement('a'); l.href = URL.createObjectURL(dosya); l.download = dosya.name;
-    document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(l.href), 60000);
-  }
-  async function raporEkrani(bilgi) {
-    if (!durum.db) { cerceve('Raporlar', bosVeri(), bilgi); document.getElementById('yedekAc').onclick = () => dosyaSec(yedekAc); return; }
-    const a = raporAraligi(), tl = C.tl, s = durum.sube, R = self.Rapor;
-    const sube = (I.subeler(durum.db).find(b => b.id === s) || {}).name || '';
-    let govde, hata = '';
-    if (!a.bas || !a.son) hata = 'Raporu görmek için başlangıç ve bitiş tarihini seçin.';
-    else if (a.bas > a.son) hata = 'Başlangıç tarihi bitiş tarihinden sonra olamaz.';
-    const komisyonKart = k => kutu('Ödenen POS komisyonu', tl(k), 'Net tutarlarda zaten düşülmüştür.');
-    if (hata) govde = `<div class="serit tehlike">${esc(hata)}</div>`;
-    else if (a.sekme === 'banka') {
-      const r = R.bankaRaporu(durum.db, a.bas, a.son, s);
-      govde = `<div class="rkutular">${r.hesaplar.map(h => `<div class="rkutu genis"><span class="kucuk">${esc(h.bank_name)} · ${esc(h.account_type || 'NORMAL')}</span>
-        <div class="satir"><span>Giriş</span><b class="yesil">${tl(h.giris)}</b></div><div class="satir"><span>Çıkış</span><b class="kirmizi">${tl(h.cikis)}</b></div>
-        <div class="satir toplam"><span>Net hareket</span><b>${tl(h.net)}</b></div></div>`).join('') || '<p class="kucuk">Bu aralıkta banka hareketi yok.</p>'}${komisyonKart(r.komisyon)}</div>
-        <section class="kart"><p class="etiket">Hareketler · ${r.rows.length}</p>${raporSatirlari(r.rows, hareketAlani)}</section>`;
-    } else if (a.sekme === 'pos') {
-      const r = R.posRaporu(durum.db, a.bas, a.son, s);
-      govde = `<div class="rkutular">${kutu("POS'a gelen", tl(r.gelen))}${kutu('Blokeden çözülen', tl(r.cozulen))}${kutu("POS'tan aktarılan", tl(r.aktarilan))}${komisyonKart(r.komisyon)}</div>
-        <section class="kart"><p class="etiket">POS hareketleri · ${r.rows.length}</p>${raporSatirlari(r.rows, x => ({ tarih: x.event_date, saat: x.tx_time, baslik: x.event_type,
-          alt: [x.description, x.pos_name, x.commission_amount != null ? 'komisyon ' + tl(C.kurus(x.commission_amount)) : ''].filter(Boolean).join(' · '), tutar: x.amount, isaret: x.event_type === "POS'a Gelen" ? 1 : -1 }))}</section>
-        <p class="kucuk">Manuel POS çözümü ve geri alma masaüstü programda yapılır.</p>`;
-    } else if (a.sekme === 'kasa') {
-      const r = R.kasaRaporu(durum.db, a.bas, a.son, s);
-      govde = `<div class="rkutular">${kutu('Nakit net', tl(r.nakit))}${kutu('Banka net', tl(r.banka))}${kutu('Toplam net', tl(r.toplam))}${komisyonKart(r.komisyon)}</div>
-        <section class="kart"><p class="etiket">Nakit ve banka hareketleri · ${r.rows.length}</p>${raporSatirlari(r.rows, hareketAlani)}</section>`;
-    } else {
-      const r = R.krediKartiRaporu(durum.db, a.bas, a.son, s);
-      govde = `<div class="rkutular">${kutu('Kredi kartı gideri', tl(r.toplam), r.rows.length + ' kayıt')}</div>
-        <section class="kart"><p class="etiket">Kredi kartı giderleri · ${r.rows.length}</p>${raporSatirlari(r.rows, hareketAlani)}</section>`;
-    }
-    const ust = `<section class="kart raporust"><div class="aralik"><label class="tarihetiket"><span class="kucuk">Başlangıç</span><input type="date" id="rBas" value="${esc(a.bas)}"></label>
-        <label class="tarihetiket"><span class="kucuk">Bitiş</span><input type="date" id="rSon" value="${esc(a.son)}"></label>
-        <div class="aktar"><button class="ikinci kucukdugme" id="rExcel" type="button" ${hata ? 'disabled' : ''}>Excel</button><button class="ikinci kucukdugme" id="rYazdir" type="button" ${hata ? 'disabled' : ''}>Yazdır / PDF</button></div></div>
-      <div class="rsekmeler" role="tablist">${RAPOR_SEKME.map(([k, ad]) => `<button type="button" role="tab" data-rsekme="${k}" aria-selected="${a.sekme === k}" class="${a.sekme === k ? 'secili' : ''}">${ad}</button>`).join('')}</div>
-      <p class="kucuk baskibaslik">${esc(sube)} · ${esc(a.bas)} – ${esc(a.son)} · ${esc((RAPOR_SEKME.find(x => x[0] === a.sekme) || [])[1] || '')} raporu</p></section>`;
-    if (durum.kilitli) return;
-    cerceve('Raporlar', ust + govde, bilgi);
-    const tarihDegis = () => { a.bas = document.getElementById('rBas').value; a.son = document.getElementById('rSon').value; ekran(); };
-    document.getElementById('rBas').onchange = tarihDegis; document.getElementById('rSon').onchange = tarihDegis;
-    document.querySelectorAll('[data-rsekme]').forEach(b => { b.onclick = () => { a.sekme = b.dataset.rsekme; ekran(); }; });
-    document.getElementById('rYazdir').onclick = () => window.print();
-    document.getElementById('rExcel').onclick = () => raporExcel(a, s);
-  }
-
-  // ---------- Yedek ekranı ----------
-  async function yedekEkrani(bilgi) {
-    const sonYedek = await D.al('son_yedek');
-    if (durum.kilitli) return;
-    if (!durum.db) { cerceve('Yedek', bosVeri(), bilgi); document.getElementById('yedekAc').onclick = () => dosyaSec(yedekAc); return; }
-    const o = C.ozet(durum.db), m = durum.meta || {}, teslim = teslimEdildi();
-    const govde = `<section class="kart"><p class="etiket">Bayrak</p>
-        ${teslim ? `<p style="margin:0"><b class="kirmizi">Diğer cihazda</b> · teslim: ${tarihSaat(m.teslimZamani)}</p><p class="kucuk">Diğer cihazdan aldığınız güncel yedeği aşağıdan açın.</p>
-          <button class="ikinci" id="geriAl" type="button">Bayrağı bu cihaza geri al</button>`
-          : `<p style="margin:0"><b class="yesil">Bu cihazda</b> · kayıtlar burada girilir.</p><p class="kucuk">Diğer cihaza geçecekseniz "Yedek al ve bayrağı teslim et"i kullanın; bu cihaz kayda kapanır.</p>`}</section>
-      <section class="kart"><p class="etiket">Yedek</p>
-        ${teslim ? '' : '<button class="ana" id="yedekTeslim" type="button">Yedek al ve bayrağı teslim et</button><button class="ikinci" id="yedekAl" type="button">Yalnız yedek al</button>'}
-        <button class="${teslim ? 'ana' : 'ikinci'}" id="yedekAc" type="button">Yedek aç</button>
-        <p class="kucuk" style="margin:8px 0 0">Yedek masaüstü programın biçimindedir; masaüstünde "Yedekten Geri Yükle" ile açılır.</p></section>
-      <section class="kart"><p class="etiket">Şubeler</p>
-        ${o.subeler.map(s => `<div class="satir"><span>${esc(s.ad)}<br><span class="kucuk">${s.hareket} hareket · son: ${esc(s.sonTarih || '—')}</span></span><b>${C.tl(s.netKurus)}</b></div>`).join('')}
-        <p class="kucuk" style="margin:8px 0 0">Tutar: şubenin bütün hareketlerinin net toplamı (gelir − gider). Masaüstündeki toplamla karşılaştırmak içindir.</p></section>
-      <section class="kart"><p class="etiket">Veri</p>
-        <div class="satir"><span>Kaynak</span><span>${esc(m.dosya || '—')}</span></div>
-        <div class="satir"><span>Açılma</span><span>${tarihSaat(m.acilis)}</span></div>
-        <div class="satir"><span>Masaüstü sürümü</span><span>${esc(m.masaustuSurumu || '—')}</span></div>
-        <div class="satir"><span>Kayıtlar</span><span>${o.sayilar.hareket} hareket · ${o.sayilar.kapanis} kapanış · ${o.sayilar.borc} borç · ${o.sayilar.planli} planlı ödeme</span></div>
-        <div class="satir"><span>Son yedek</span><span>${sonYedek ? tarihSaat(sonYedek.zaman) : 'Henüz alınmadı'}</span></div>
-        <div class="satir"><span>Yedeklenmemiş işlem</span><span>${(m.degisiklik || 0)}</span></div></section>`;
-    if (durum.kilitli) return;
-    cerceve('Yedek', govde, bilgi);
-    document.getElementById('yedekAc').onclick = () => dosyaSec(yedekAc);
-    const t = document.getElementById('yedekTeslim'); if (t) t.onclick = () => yedekAl(true);
-    const a = document.getElementById('yedekAl'); if (a) a.onclick = () => yedekAl(false);
-    const g = document.getElementById('geriAl'); if (g) g.onclick = bayragiGeriAl;
-  }
-
-  // ---------- Ayarlar ----------
-  async function ayarlarEkrani(bilgi) {
-    const onceki = await D.al('db_onceki');
-    if (durum.kilitli) return;
-    const teslim = teslimEdildi(), kapali = teslim ? 'disabled' : '';
-    const hesapAdi = (ad, etiket) => esc(ad) + (etiket ? ' - ' + esc(etiket) : '');
-    const hesaplar = durum.db ? I.tumHesaplar(durum.db) : [], subeler = durum.db ? I.subeler(durum.db) : [];
-    const tanimlar = durum.db ? `<div class="ayarizgara"><section class="kart"><p class="etiket">Banka hesapları</p>
-        ${hesaplar.length ? hesaplar.map(b => `<div class="satir tanim"><span><b>${hesapAdi(b.name, b.account_label)}</b><span class="kucuk">${esc(b.branch_name || 'Şube eşleşmemiş')} · ${b.account_type === 'POS' ? 'POS hesabı · Hedef: ' + hesapAdi(b.settlement_name || 'Tanımsız', b.settlement_label) : 'Normal hesap'}</span></span>
-          <button type="button" class="ikinci kucukdugme" data-hesap="${b.id}" ${kapali}>Düzenle</button></div>`).join('') : '<p class="kucuk">Tanımlı banka hesabı yok.</p>'}
-        <button class="ikinci" id="hesapEkle" type="button" ${kapali}>+ Banka hesabı ekle</button></section>
-      <section class="kart"><p class="etiket">Şubeler</p>
-        ${subeler.map(x => `<div class="satir tanim"><span><b>${esc(x.name)}</b></span><button type="button" class="ikinci kucukdugme" data-sube="${x.id}" ${kapali}>Düzenle</button></div>`).join('')}
-        <button class="ikinci" id="subeEkle" type="button" ${kapali}>+ Şube ekle</button>
-        <p class="kucuk" style="margin:8px 0 0">Ekran rengi şube adına göre belirlenir: adında Lise geçen sarı, Ortaokul geçen petrol tonu alır.</p></section></div>` : '';
-    const govde = `${tanimlar}<section class="kart"><p class="etiket">Kilit</p>
-        <label class="kucuk" for="sure">Kullanılmayınca kilitlenme süresi (en çok 10 dakika)</label>
-        <select id="sure">${[1, 2, 3, 5, 10].map(n => `<option value="${n}" ${n === durum.kilitDk ? 'selected' : ''}>${n} dakika</option>`).join('')}</select>
-        <button class="ikinci" id="pinDegistir" type="button">PIN'i değiştir</button></section>
-      <section class="kart"><p class="etiket">Geri alma</p>
-        <p class="kucuk" style="margin:0">Son yedek açılmadan önceki veri bu cihazda saklanır.</p>
-        <button class="ikinci" id="geriAl" type="button" ${onceki ? '' : 'disabled'}>${onceki ? 'Bir önceki hâle dön' : 'Saklanmış önceki hâl yok'}</button></section>`;
-    cerceve('Ayarlar', govde, bilgi);
-    if (durum.db && !teslim) {
-      kok.querySelectorAll('[data-hesap]').forEach(b => b.onclick = () => hesapFormu(hesaplar.find(x => x.id === Number(b.dataset.hesap))));
-      kok.querySelectorAll('[data-sube]').forEach(b => b.onclick = () => subeFormu(subeler.find(x => x.id === Number(b.dataset.sube))));
-      document.getElementById('hesapEkle').onclick = () => hesapFormu(null);
-      document.getElementById('subeEkle').onclick = () => subeFormu(null);
-    }
-    document.getElementById('sure').onchange = async e => { durum.kilitDk = C.kilitDakikasi(e.target.value); await D.yaz({ ayar: { kilitDk: durum.kilitDk, sube: durum.sube } }); };
-    document.getElementById('pinDegistir').onclick = async () => {
-      const kayit = await D.al('pin');
-      const eski = await pinIste('Mevcut PIN', 'Önce mevcut PIN\'inizi girin.');
-      if (await C.pinOzeti(eski, kayit.tuz, crypto.subtle) !== kayit.ozet) return ekran('PIN yanlış; değiştirilmedi.');
-      await pinKur(); ekran('PIN değiştirildi.');
-    };
-    if (onceki) document.getElementById('geriAl').onclick = async () => {
-      if (!confirm('Bu cihazdaki veri, son yedek açılmadan önceki hâline dönecek. Şu anki veri "bir önceki hâl" olarak saklanır. Devam edilsin mi?')) return;
-      await sirayla(async () => {
-        const simdiki = await D.al('db'), simdikiMeta = await D.al('db_meta');
-        await D.yaz({ db: onceki, db_onceki: simdiki, db_meta: Object.assign({}, simdikiMeta || {}, { acilis: Date.now(), kaynak: 'geri alma', dosya: 'bir önceki hâl' }) });
-        await veriyiYukle(); if (kanal) kanal.postMessage('degisti');
-      });
-      ekran('Bir önceki hâle dönüldü.');
-    };
-  }
-
-  function hesapFormu(b) {
-    if (teslimEdildi()) return;
-    const subeler = I.subeler(durum.db), tum = I.tumHesaplar(durum.db), id = b ? b.id : null;
-    const s = altSayfa(b ? 'Banka hesabını düzenle' : 'Banka hesabı ekle', `${b ? '<p class="kucuk" style="margin:0 0 10px">Geçmiş hareketler silinmez; hesap tanımı güncellenir.</p>' : ''}<div class="alanlar">
-      <label>Banka adı<input type="text" id="hAd" autocomplete="off" value="${esc(b ? b.name : '')}"></label>
-      <label>Hesap etiketi<input type="text" id="hEtiket" autocomplete="off" placeholder="Örn. Ana Hesap / POS-1" value="${esc(b ? b.account_label || '' : '')}"></label>
-      <label>Şube<select id="hSube">${subeler.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></label>
-      <label>Hesap türü<select id="hTur"><option value="NORMAL">Normal hesap</option><option value="POS">POS hesabı</option></select></label>
-      <label class="genis" id="hHedefAlan">Bloke çözülünce aktarılacak normal hesap<select id="hHedef"></select>
-        <span class="kucuk" style="font-weight:400">Çözüm manuel yapılır; komisyon çözüm sırasında TL olarak girilir.</span></label></div>`, b ? 'Değişiklikleri kaydet' : 'Kaydet');
-    const $ = s.$;
-    $('hSube').value = String(b && b.branch_id ? b.branch_id : durum.sube); $('hTur').value = b && b.account_type === 'POS' ? 'POS' : 'NORMAL';
-    const hedefler = secili => {
-      const sid = Number($('hSube').value);
-      $('hHedef').innerHTML = '<option value="">Seçiniz</option>' + tum.filter(x => x.id !== id && x.account_type === 'NORMAL' && x.branch_id === sid)
-        .map(x => `<option value="${x.id}" ${x.id === secili ? 'selected' : ''}>${esc(x.name)}${x.account_label ? ' - ' + esc(x.account_label) : ''}</option>`).join('');
-    };
-    const turGoster = () => { $('hHedefAlan').style.display = $('hTur').value === 'POS' ? '' : 'none'; };
-    hedefler(b ? b.settlement_bank_id : null); turGoster();
-    $('hSube').onchange = () => hedefler(null); $('hTur').onchange = turGoster;
-    s.tamam(async () => {
-      const tur = $('hTur').value;
-      const veri = { id, name: $('hAd').value, account_label: $('hEtiket').value, branch_id: $('hSube').value, account_type: tur, settlement_bank_id: tur === 'POS' ? ($('hHedef').value || null) : null };
-      const r = await yazVeKaydet(() => I.hesapKaydet(durum.db, veri));
-      return Object.assign(r, { basari: b ? 'Banka hesabı güncellendi.' : 'Banka hesabı eklendi.' });
-    });
-  }
-  function subeFormu(x) {
-    if (teslimEdildi()) return;
-    const s = altSayfa(x ? 'Şubeyi düzenle' : 'Şube ekle', `<div class="alanlar"><label class="genis">Şube adı<input type="text" id="sAd" autocomplete="off" value="${esc(x ? x.name : '')}"></label></div>`, 'Kaydet');
-    s.tamam(async () => {
-      const veri = x ? { id: x.id, name: s.$('sAd').value, bg_color: x.bg_color || '#eef1f4' } : { name: s.$('sAd').value };
-      const r = await yazVeKaydet(() => I.subeKaydet(durum.db, veri));
-      return Object.assign(r, { basari: x ? 'Şube güncellendi.' : 'Şube eklendi.' });
-    });
-  }
-
-  // ---------- Açılış ----------
-  async function acilis() {
-    try {
-      const ayar = await D.al('ayar');
-      durum.kilitDk = C.kilitDakikasi(ayar ? ayar.kilitDk : 10);
-      if (ayar && ayar.sube) durum.sube = ayar.sube;
-      if (!(await D.al('pin'))) await pinKur(); else await kilidiAc();
-      durum.sonEtkinlik = Date.now(); durum.kilitli = false;
-      if (!durum.SQL || !durum.db) await veriyiYukle();
-      ekran(otomatikMesaj(await otomatikKapanis()));
-    } catch (e) {
-      kok.innerHTML = `<main><div class="serit tehlike"><b>Program açılamadı.</b><br>${esc(e && e.message || e)}</div></main>`;
-    }
-  }
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-  acilis(); surumDenetle();
 })();
+
 </script>
 </body>
 </html>
