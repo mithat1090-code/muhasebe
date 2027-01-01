@@ -1598,8 +1598,6 @@ self.FPLUS_SURUM="1.9.0-ayarlar";self.FPLUS_WASM="AGFzbQEAAAAByARKYAJ/fwF/YAF/AX
       <p class="kucuk" style="text-align:center">Sürüm ${esc(SURUM)}</p></main>
       <nav class="alt" aria-label="Ana menü"><div class="marka">${LOGO_SVG}<span>F(+) Muhasebe<small>F(+) Eğitim Teknolojileri</small></span></div>${SEKMELER.map(([k, ad]) =>
         `<button type="button" data-sekme="${k}" class="${durum.sekme === k ? 'secili' : ''}" ${durum.sekme === k ? 'aria-current="page"' : ''}>${IKON[k]}<span>${ad}</span></button>`).join('')}</nav>`;
-    // Şube rengi masaüstü ayarından bağımsız, sabit bir ikili: Lise sıcak (marka sarısı), Ortaokul serin (petrol #00686C).
-    // Adında Lise/Ortaokul geçmeyen şubeler sırayla bu iki tonu alır. (kurucu kararı, 30.12.2026: "1 ile devam")
     const sube = durum.db && subeli ? I.subeler(durum.db).find(b => b.id === durum.sube) : null;
     const ton = sube ? subeTonu(sube, I.subeler(durum.db)) : null;
     document.body.style.backgroundColor = ton ? ton.zemin : '';
@@ -1609,7 +1607,6 @@ self.FPLUS_SURUM="1.9.0-ayarlar";self.FPLUS_WASM="AGFzbQEAAAAByARKYAJ/fwF/YAF/AX
     const y = document.getElementById('yenile'); if (y) y.onclick = yenile;
     const s = document.getElementById('sube'); if (s) s.onchange = () => { durum.sube = Number(s.value); D.yaz({ ayar: { kilitDk: durum.kilitDk, sube: durum.sube } }); ekran(); };
   }
-  // Masaüstündeki 00:00 kontrolü: bugünden önceki açık günler kapatılır; yalnız bayrak bu cihazdayken.
   async function otomatikKapanis() {
     if (!durum.db || durum.kilitli || teslimEdildi()) return 0;
     const r = await yazVeKaydet(() => I.otomatikKapat(durum.db, I.yerelTarih(new Date())));
@@ -1621,7 +1618,6 @@ self.FPLUS_SURUM="1.9.0-ayarlar";self.FPLUS_WASM="AGFzbQEAAAAByARKYAJ/fwF/YAF/AX
     const n = await otomatikKapanis(); if (n) ekran(otomatikMesaj(n));
   }, 60000);
 
-  // Korunan ekranlar beklemelerden sonra ve yazmadan hemen önce kilidi denetler (Codex, PR #13).
   async function ekran(bilgi) {
     if (durum.kilitli) return;
     if (durum.sekme === 'yedek') return yedekEkrani(bilgi);
@@ -1631,14 +1627,13 @@ self.FPLUS_SURUM="1.9.0-ayarlar";self.FPLUS_WASM="AGFzbQEAAAAByARKYAJ/fwF/YAF/AX
     return anaSayfa(bilgi);
   }
 
-  const SUBE_TONLARI = { lise: { zemin: '#F7F4EA', serit: '#FFC400' }, ortaokul: { zemin: '#EEF3F2', serit: '#00686C' } }; // Ortaokul petrol (kurucu, 30.12.2026)
+  const SUBE_TONLARI = { lise: { zemin: '#F7F4EA', serit: '#FFC400' }, ortaokul: { zemin: '#EEF3F2', serit: '#00686C' } };
   function subeTonu(sube, hepsi) {
     const ad = String(sube.name || '').toLocaleLowerCase('tr-TR');
     if (ad.includes('ortaokul')) return SUBE_TONLARI.ortaokul;
     if (ad.includes('lise')) return SUBE_TONLARI.lise;
     return hepsi.findIndex(b => b.id === sube.id) % 2 === 0 ? SUBE_TONLARI.lise : SUBE_TONLARI.ortaokul;
   }
-  // Gün gezgini: önceki/sonraki gün ve bugüne dönüş; tarih alanı (#tarih) aynı kalır
   function gunGezgin(o) {
     const bugun = I.yerelTarih(new Date());
     return `<div class="gunsatiri"><div class="gungezgin"><button class="ok" id="gunOnce" type="button" aria-label="Önceki gün">‹</button>
@@ -1648,10 +1643,8 @@ self.FPLUS_SURUM="1.9.0-ayarlar";self.FPLUS_WASM="AGFzbQEAAAAByARKYAJ/fwF/YAF/AX
       <p class="gunadi">${esc(gunAdi(durum.tarih))}${durum.tarih !== bugun ? '<button class="bugundugme" id="gunBugun" type="button">Bugüne dön</button>' : ''}</p>`;
   }
   function gunGezginBagla() {
-    // Ekran yenilenince odak aynı denetime geri verilir; klavyeyle art arda gezinilebilir (Codex, PR #18)
     const yenileOdakla = async id => { await ekran(); const el = document.getElementById(id) || document.getElementById('gunOnce'); if (el) el.focus(); };
     const kay = (n, id) => { const d = new Date(durum.tarih + 'T12:00:00'); d.setDate(d.getDate() + n); durum.tarih = I.yerelTarih(d); yenileOdakla(id); };
-    // tarih alanına programla odak verilmez: iOS seçiciyi yeniden açabilir
     document.getElementById('tarih').onchange = e => { if (e.target.value) { durum.tarih = e.target.value; ekran(); } };
     document.getElementById('gunOnce').onclick = () => kay(-1, 'gunOnce');
     document.getElementById('gunSonra').onclick = () => kay(1, 'gunSonra');
@@ -1709,8 +1702,6 @@ self.FPLUS_SURUM="1.9.0-ayarlar";self.FPLUS_WASM="AGFzbQEAAAAByARKYAJ/fwF/YAF/AX
     }
   }
 
-  // Bilgisayarda işlem düğmeleri siyah üst barın parçası olur; telefonda tarihin altında kalır.
-  // Düğüm taşındığı için kimlikler tek ve bağlı olaylar korunur. (kurucu isteği, 31.12.2026)
   const GENIS = matchMedia('(min-width:960px)');
   function dugmeleriYerlestir() {
     const btn = kok.querySelector('.a-btn'), bas = kok.querySelector('header'); if (!btn || !bas) return;
@@ -1720,7 +1711,6 @@ self.FPLUS_SURUM="1.9.0-ayarlar";self.FPLUS_WASM="AGFzbQEAAAAByARKYAJ/fwF/YAF/AX
   GENIS.addEventListener('change', dugmeleriYerlestir);
 
   // ---------- Kayıt formu (ekle / düzelt / sil) ----------
-  // Bütün alt sayfaları ve föyü kapatır; föyün yazdırma sınıfı da burada temizlenir (Codex, PR #19)
   function perdeyiKapat() { document.querySelectorAll('.perde').forEach(p => p.remove()); document.body.classList.remove('foybaski'); }
   function kayitFormu(tur, eski) {
     if (teslimEdildi()) return;
@@ -1772,7 +1762,6 @@ self.FPLUS_SURUM="1.9.0-ayarlar";self.FPLUS_WASM="AGFzbQEAAAAByARKYAJ/fwF/YAF/AX
     $('fKategori').onchange = odemeler; $('fOdeme').onchange = hesaplar;
     $('fVazgec').onclick = perdeyiKapat;
     const hataGoster = m => { $('fHata').textContent = m; };
-    // Kaydetme sürerken ikinci dokunma yeni işlem başlatmaz; düğmeler kilitli kalır (Codex, PR #14).
     let mesgul = false;
     const kilitDugmeler = k => perde.querySelectorAll('#fKaydet,#fSil,#fVazgec').forEach(b => { b.disabled = k; });
     async function calistir(is) {
@@ -1803,11 +1792,10 @@ self.FPLUS_SURUM="1.9.0-ayarlar";self.FPLUS_WASM="AGFzbQEAAAAByARKYAJ/fwF/YAF/AX
       const r = await yazVeKaydet(() => I.sil(durum.db, eski.id, subeId));
       sonuc(r, r.silinen > 1 ? 'Transfer iki tarafıyla silindi.' : 'Hareket silindi.');
     });
-    setTimeout(() => { const a = document.activeElement; if (!a || a === document.body || !a.closest('.perde')) $('fTutar').focus(); }, 50); // kullanıcı başka alana geçtiyse odağı çalma
+    setTimeout(() => { const a = document.activeElement; if (!a || a === document.body || !a.closest('.perde')) $('fTutar').focus(); }, 50);
   }
 
   // ---------- Kasa ----------
-  // Ortak alt sayfa: tek işlem yürütür, düğmeler kayıt bitene kadar kilitli (Codex, PR #14)
   function altSayfa(baslik, icerik, dugme) {
     const perde = document.createElement('div'); perde.className = 'perde';
     perde.innerHTML = `<div class="sayfa" role="dialog" aria-modal="true" aria-labelledby="sBaslik"><h2 id="sBaslik">${esc(baslik)}</h2>
@@ -1854,7 +1842,7 @@ self.FPLUS_SURUM="1.9.0-ayarlar";self.FPLUS_WASM="AGFzbQEAAAAByARKYAJ/fwF/YAF/AX
     if (teslim) return;
     const kp = document.getElementById('kasaKapat'); if (kp) kp.onclick = () => kasaKapatFormu(o);
     const ka = document.getElementById('kasaAc'); if (ka) ka.onclick = async () => {
-      const tarih = durum.tarih, sube = durum.sube; // onaylanan gün ve şube sabitlenir (Codex, PR #16)
+      const tarih = durum.tarih, sube = durum.sube;
       if (!confirm(tarih + ' günü kasası yeniden açılsın mı? Kapanış kaydı silinir; günü tekrar kapatmanız gerekir.')) return;
       ka.disabled = true;
       const r = await yazVeKaydet(() => I.kasaAc(durum.db, tarih, sube));
@@ -1902,12 +1890,12 @@ self.FPLUS_SURUM="1.9.0-ayarlar";self.FPLUS_WASM="AGFzbQEAAAAByARKYAJ/fwF/YAF/AX
       if (r.ok) durum.tarih = veri.tx_date;
       return Object.assign(r, { basari: 'Transfer kaydedildi (' + (r.reference_no || '') + ').' });
     });
-    setTimeout(() => { const a = document.activeElement; if (!a || a === document.body || !a.closest('.perde')) $('tTutar').focus(); }, 50); // kullanıcı başka alana geçtiyse odağı çalma
+    setTimeout(() => { const a = document.activeElement; if (!a || a === document.body || !a.closest('.perde')) $('tTutar').focus(); }, 50);
   }
 
-  // ---------- Manuel POS çözümü (masaüstü "POS Manuel Çözüm") ----------
+  // ---------- Manuel POS çözümü ----------
   function posEkrani() {
-    if (durum.kilitli || !durum.db) return; // kilitliyken açılmaz (Codex, PR #19)
+    if (durum.kilitli || !durum.db) return;
     perdeyiKapat();
     const sube = durum.sube, tl = C.tl, teslim = teslimEdildi();
     const bekleyen = I.bekleyenPos(durum.db, sube), gecmis = I.posGecmisi(durum.db, sube);
@@ -1918,7 +1906,7 @@ self.FPLUS_SURUM="1.9.0-ayarlar";self.FPLUS_WASM="AGFzbQEAAAAByARKYAJ/fwF/YAF/AX
     }
     const ad = x => esc(x.pos_name) + (x.account_label ? ' - ' + esc(x.account_label) : '');
     const perde = document.createElement('div'); perde.className = 'perde';
-    perde.innerHTML = `<div class="sayfa genis" role="dialog" aria-modal="true" aria-labelledby="pBaslik"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:4px"><h2 id="pBaslik" style="margin:0">POS manuel çözüm</h2><button type="button" class="ikinci" id="pKapat" style="width:auto;padding:8px 16px;margin:0">Kapat</button></div>
+    perde.innerHTML = `<div class="sayfa genis" role="dialog" aria-modal="true" aria-labelledby="pBaslik"><h2 id="pBaslik">POS manuel çözüm</h2>
       <p class="kucuk" style="margin-top:-6px">POS hesabındaki bekleyen tutarı topluca ya da kısmen, veya tek bir tahsilatı banka hesabına aktarın. Komisyon TL olarak girilir.</p>
       ${teslim ? '<div class="serit tehlike">Bayrak diğer cihazda; çözüm yapılamaz, yalnız görüntülenir.</div>' : ''}
       <p class="etiket" style="margin-top:12px">POS hesapları</p>
@@ -1928,14 +1916,14 @@ self.FPLUS_SURUM="1.9.0-ayarlar";self.FPLUS_WASM="AGFzbQEAAAAByARKYAJ/fwF/YAF/AX
         <button class="ikinci kucukdugme" type="button" data-tah="${i}" ${teslim ? 'disabled' : ''}>Tahsilatı çöz</button></div>`).join('')}` : ''}
       ${gecmis.length ? `<p class="etiket" style="margin-top:14px">Manuel çözülenler</p>${gecmis.map((x, i) => `<div class="satir"><span>${esc(x.release_date)} → ${esc(x.target_name)}<br><span class="kucuk">Brüt ${tl(C.kurus(x.gross_amount))} · komisyon ${tl(C.kurus(x.commission_amount))} · net ${tl(C.kurus(x.amount))}</span></span>
         <button class="ikinci kucukdugme silbtn" type="button" data-geri="${i}" ${teslim ? 'disabled' : ''}>Geri al</button></div>`).join('')}` : ''}
-      </div>`;
+      <div class="dugmeler" style="grid-template-columns:1fr"><button type="button" class="ikinci" id="pKapat">Kapat</button></div></div>`;
     document.body.appendChild(perde);
     const liste = [...gruplar.values()];
     perde.querySelector('#pKapat').onclick = perdeyiKapat;
     perde.querySelectorAll('[data-grup]').forEach(b => { b.onclick = () => posCozFormu(Object.assign({ toplu: true }, liste[Number(b.dataset.grup)])); });
     perde.querySelectorAll('[data-tah]').forEach(b => { b.onclick = () => posCozFormu(bekleyen[Number(b.dataset.tah)]); });
     perde.querySelectorAll('[data-geri]').forEach(b => { b.onclick = async () => {
-      const x = gecmis[Number(b.dataset.geri)], parti = x.batch_uid, subeNo = sube; // onay anında sabitlenir
+      const x = gecmis[Number(b.dataset.geri)], parti = x.batch_uid, subeNo = sube;
       if (!confirm(`${x.release_date} tarihli ${C.tl(C.kurus(x.gross_amount))} POS çözümü geri alınsın mı? Tutar yeniden POS'ta bekleyen duruma döner.`)) return;
       b.disabled = true;
       const r = await yazVeKaydet(() => I.posGeriAl(durum.db, parti, subeNo));
@@ -1977,6 +1965,8 @@ self.FPLUS_SURUM="1.9.0-ayarlar";self.FPLUS_WASM="AGFzbQEAAAAByARKYAJ/fwF/YAF/AX
     perdeyiKapat();
     const f = I.kasaFoyu(durum.db, durum.tarih, durum.sube), o = f.ozet, tl = C.tl;
     const [y, a, g] = f.tarih.split('-');
+    const seciliSube = (I.subeler(durum.db).find(b => b.id === durum.sube) || {}).name || f.sube || '';
+    const subeDosyaAdi = String(seciliSube).trim().replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, '_') || 'sube';
     const foy = document.createElement('div'); foy.className = 'perde foyperde';
     foy.innerHTML = `<div class="foyarac"><button type="button" class="ana kucukdugme" id="foyYazdir">Yazdır / PDF</button><button type="button" class="ikinci kucukdugme" id="foyKapat">Kapat</button></div>
       <article class="foy" aria-label="Günlük kasa föyü">
@@ -1994,27 +1984,17 @@ self.FPLUS_SURUM="1.9.0-ayarlar";self.FPLUS_WASM="AGFzbQEAAAAByARKYAJ/fwF/YAF/AX
     const kapat = perdeyiKapat;
     foy.querySelector('#foyKapat').onclick = kapat;
     foy.querySelector('#foyYazdir').onclick = () => {
-      const eski = document.title; document.title = `Gunluk_Kasa_Foyu_${f.sube}_${f.tarih}`; // PDF dosya adı masaüstündeki gibi
-      window.print(); document.title = eski;
+      const eski = document.title;
+      document.title = `günlük_kasa_${subeDosyaAdi}_${g}_${a}_${y}`;
+      window.print();
+      setTimeout(() => { document.title = eski; }, 1000);
     };
   }
 
-  // ---------- Raporlar (salt okunur; masaüstü Raporlar sayfası) ----------
+  // ---------- Raporlar ----------
   const RAPOR_SEKME = [['banka', 'Banka'], ['pos', 'POS'], ['kasa', 'Kasa'], ['kart', 'Kredi kartı']];
-  function raporIlkTarih(db) {
-    try {
-      const r = db.exec("SELECT MIN(tx_date) FROM transactions WHERE tx_date IS NOT NULL AND tx_date != ''");
-      if (r && r[0] && r[0].values && r[0].values[0] && r[0].values[0][0]) return String(r[0].values[0][0]).slice(0, 10);
-    } catch (e) {}
-    const n = new Date();
-    return I.yerelTarih(new Date(n.getFullYear(), n.getMonth(), 1));
-  }
   function raporAraligi() {
-    if (!durum.rapor) {
-      const n = new Date();
-      const ilk = durum.db ? raporIlkTarih(durum.db) : I.yerelTarih(new Date(n.getFullYear(), n.getMonth(), 1));
-      durum.rapor = { bas: ilk, son: I.yerelTarih(n), sekme: 'banka' };
-    }
+    if (!durum.rapor) { const n = new Date(); durum.rapor = { bas: I.yerelTarih(new Date(n.getFullYear(), n.getMonth(), 1)), son: I.yerelTarih(n), sekme: 'banka' }; }
     return durum.rapor;
   }
   const kutu = (ad, deger, ek) => `<div class="rkutu"><span class="kucuk">${esc(ad)}</span><b>${deger}</b>${ek ? `<span class="kucuk">${ek}</span>` : ''}</div>`;
@@ -2031,7 +2011,6 @@ self.FPLUS_SURUM="1.9.0-ayarlar";self.FPLUS_WASM="AGFzbQEAAAAByARKYAJ/fwF/YAF/AX
   const hesapYazi = x => (x.bank_name || x.pos_name || '') + (x.account_label ? ' - ' + x.account_label : '');
   const hareketAlani = x => ({ tarih: x.tx_date, saat: x.tx_time, baslik: x.category || x.tx_type, alt: [x.description, x.payment_method, hesapYazi(x)].filter(Boolean).join(' · '),
     tutar: x.net_amount, isaret: x.tx_type === 'Gelir' ? 1 : -1 });
-  // Ekrandaki raporun Excel dosyası (masaüstü export_branch_report_excel). Telefonda paylaşım menüsü, bilgisayarda indirme.
   async function raporExcel(a, sube) {
     let x;
     try { x = self.Rapor.excelSayfalari(durum.db, a.sekme, a.bas, a.son, sube); } catch (e) { return ekran(e.message); }
@@ -2081,7 +2060,6 @@ self.FPLUS_SURUM="1.9.0-ayarlar";self.FPLUS_WASM="AGFzbQEAAAAByARKYAJ/fwF/YAF/AX
       <p class="kucuk baskibaslik">${esc(sube)} · ${esc(a.bas)} – ${esc(a.son)} · ${esc((RAPOR_SEKME.find(x => x[0] === a.sekme) || [])[1] || '')} raporu</p></section>`;
     if (durum.kilitli) return;
     cerceve('Raporlar', ust + govde, bilgi);
-    // Boş tarih de duruma yazılır; geçerli aralık seçilene kadar eski rapor gösterilmez (Codex, PR #17)
     const tarihDegis = () => { a.bas = document.getElementById('rBas').value; a.son = document.getElementById('rSon').value; ekran(); };
     document.getElementById('rBas').onchange = tarihDegis; document.getElementById('rSon').onchange = tarihDegis;
     document.querySelectorAll('[data-rsekme]').forEach(b => { b.onclick = () => { a.sekme = b.dataset.rsekme; ekran(); }; });
@@ -2168,7 +2146,6 @@ self.FPLUS_SURUM="1.9.0-ayarlar";self.FPLUS_WASM="AGFzbQEAAAAByARKYAJ/fwF/YAF/AX
     };
   }
 
-  // Masaüstü Ayarlar > Banka Hesapları: ekle / düzenle (POS hesabı aynı şubedeki normal hesaba çözülür)
   function hesapFormu(b) {
     if (teslimEdildi()) return;
     const subeler = I.subeler(durum.db), tum = I.tumHesaplar(durum.db), id = b ? b.id : null;
@@ -2196,7 +2173,6 @@ self.FPLUS_SURUM="1.9.0-ayarlar";self.FPLUS_WASM="AGFzbQEAAAAByARKYAJ/fwF/YAF/AX
       return Object.assign(r, { basari: b ? 'Banka hesabı güncellendi.' : 'Banka hesabı eklendi.' });
     });
   }
-  // Masaüstü Ayarlar > Şubeler: ad ekle / düzelt. Masaüstünün arka plan rengi (bg_color) korunur.
   function subeFormu(x) {
     if (teslimEdildi()) return;
     const s = altSayfa(x ? 'Şubeyi düzenle' : 'Şube ekle', `<div class="alanlar"><label class="genis">Şube adı<input type="text" id="sAd" autocomplete="off" value="${esc(x ? x.name : '')}"></label></div>`, 'Kaydet');
@@ -2224,7 +2200,6 @@ self.FPLUS_SURUM="1.9.0-ayarlar";self.FPLUS_WASM="AGFzbQEAAAAByARKYAJ/fwF/YAF/AX
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   acilis(); surumDenetle();
 })();
-
 </script>
 </body>
 </html>
